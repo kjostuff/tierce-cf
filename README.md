@@ -71,7 +71,7 @@ The R3 is a lovely little player: small, solid, with a good DAC. Tierce CF gives
 </p>
 
 - **Internet radio**: Radio Paradise (FLAC), Radio France, KEXP, NTS, and the worldwide [Radio Browser](https://www.radio-browser.info/) directory. Save the songs you hear
-- **[Navidrome](https://www.navidrome.org/) / Subsonic**: browse, stream, download, playlists, favourites. Lists you have already opened are kept on the SD card: they show at once, then update from the server
+- **[Navidrome](https://www.navidrome.org/), or any Subsonic-compatible server** (API 1.16.1, token login). Tested with Navidrome; others should work, reports welcome. Browse, stream, download, playlists, favourites. Lists you have already opened are kept on the SD card: they show at once, then update from the server
 - **WireGuard** to reach your Navidrome server from any Wi-Fi: your own profile on the SD card, one switch
 - **[Jamendo](https://www.jamendo.com/)**: stream, and download where the artist allows it, with your own free API key
 - **[Audius](https://audius.co/)**: streaming
