@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tierce CF for HiBy R3</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="A free custom firmware for the first-generation HiBy R3: fast new interface, artist pages, suggestions, radio, Navidrome, 22 themes. Always reversible.">
+<link rel="canonical" href="https://kjostuff.github.io/tierce-cf/">
+<link rel="icon" href="img/icon.png">
+<meta property="og:type" content="website"><meta property="og:url" content="https://kjostuff.github.io/tierce-cf/">
+<meta property="og:title" content="Tierce CF for HiBy R3"><meta property="og:description" content="A free custom firmware: fast new interface, all your music in one place, 22 themes. Always reversible.">
+<meta property="og:image" content="https://kjostuff.github.io/tierce-cf/img/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+@font-face{font-family:Quicksand;src:url(img/quicksand.woff2) format("woff2");font-weight:500 700;font-display:swap}
+:root{--y:#f3c62b;--k:#0b0b0a;--c:#f4f2ec;--k2:#1c1b16;--mut:#b0ab9c}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{margin:0;color-scheme:light;background:var(--k);color:var(--k);font:500 17px/1.55 Quicksand,"Trebuchet MS",sans-serif;overflow-x:clip}
+section,header,footer{padding:clamp(48px,7vw,104px) max(5vw,16px)}
+.in{max-width:1240px;margin:auto}
+h1,h2,h3{line-height:1.05;margin:0;font-weight:700;letter-spacing:-.02em;text-wrap:balance}
+h1{font-size:clamp(40px,6.4vw,76px)}h2{font-size:clamp(32px,4.4vw,52px)}h3{font-size:22px;line-height:1.2;letter-spacing:0}
+p{margin:0;max-width:62ch}img{display:block;max-width:100%}a{color:inherit}
+:focus-visible{outline:3px solid currentColor;outline-offset:3px}
+.y{background:var(--y)}.k{background:var(--k);color:var(--c)}.c{background:var(--c)}
+.k p,.k li{color:#d9d5c8}.lead{font-size:clamp(18px,1.7vw,21px);margin-top:18px}
+/* player */
+.dev{background:#171612;border-radius:9% / 6.3%;padding:4% 4% 15%;box-shadow:0 0 0 1px #3a3834,0 26px 40px -18px #0008}
+.dev img{width:100%;aspect-ratio:3/4;border-radius:3%}
+/* hero */
+header{padding-top:20px;padding-bottom:0;overflow:hidden}
+nav{display:flex;align-items:center;gap:8px 26px;flex-wrap:wrap}
+nav img{height:44px;width:auto;margin-right:auto}
+nav a{font-weight:700;text-decoration:none;padding:10px 0}nav a:hover{text-decoration:underline;text-underline-offset:5px}
+.top{display:grid;grid-template-columns:1.15fr 1fr;gap:24px 56px;align-items:end;padding-top:clamp(36px,6vw,80px)}
+.btns{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
+.btn{display:inline-flex;align-items:center;min-height:50px;padding:0 24px;border-radius:25px;font:inherit;font-weight:700;text-decoration:none;background:var(--k);color:var(--y);border:2px solid var(--k)}
+.btn.o{background:none;color:var(--k)}.btn:hover{background:#2b2a22;color:var(--y)}
+.rise{display:grid;grid-template-columns:repeat(5,1fr);gap:clamp(10px,2vw,28px);margin-top:clamp(28px,4vw,48px);margin-bottom:clamp(-90px,-6vw,-36px);align-items:start}
+.rise .dev:nth-child(1){margin-top:13vw}.rise .dev:nth-child(2){margin-top:9.6vw}.rise .dev:nth-child(3){margin-top:6.4vw}.rise .dev:nth-child(4){margin-top:3.2vw}
+/* figures */
+.fig{display:grid;grid-template-columns:repeat(4,1fr);gap:32px}
+.fig b{display:block;white-space:nowrap;font-size:clamp(32px,4.1vw,54px);line-height:1;color:var(--y);letter-spacing:-.03em}
+.fig span{display:block;margin-top:10px;color:#d9d5c8;max-width:24ch}
+/* feature rows */
+.row{display:grid;grid-template-columns:1fr 1fr;gap:clamp(28px,5vw,80px);align-items:center}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:clamp(12px,2vw,26px)}
+.duo .dev:nth-child(2){margin-top:-14%;margin-bottom:14%}.flip>:first-child{order:2}
+dl{margin:28px 0 0;display:grid;gap:18px}dt{font-weight:700;font-size:19px}dd{margin:2px 0 0;max-width:56ch}
+.src{display:flex;flex-wrap:wrap;gap:10px 22px;margin-top:28px;font-weight:600}
+.src span{display:inline-flex;align-items:center;gap:9px}.src svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+/* themes */
+#themes{background:var(--tb,#0e0717);color:var(--tt,#f3ebff);transition:background .35s,color .35s}
+#themes .row{grid-template-columns:1fr minmax(0,380px)}#themes p{color:inherit}
+.pick{display:flex;flex-wrap:wrap;gap:10px;margin-top:30px}
+.pick button{display:flex;align-items:center;gap:10px;min-height:46px;padding:0 18px 0 10px;border-radius:23px;border:2px solid transparent;background:var(--b);color:var(--t);font:inherit;font-weight:700;cursor:pointer;box-shadow:0 0 0 1px #8886}
+.pick i{width:26px;height:26px;border-radius:50%;background:var(--a)}
+.pick button[aria-pressed=true]{border-color:var(--ta)}
+/* lists */
+.cols{display:grid;grid-template-columns:repeat(3,1fr);gap:36px 48px;margin-top:40px}
+.cols p{margin-top:8px}
+.reel{display:flex;gap:22px;overflow-x:auto;scroll-snap-type:x mandatory;padding:8px 4px 26px;margin-top:36px}
+.reel figure{flex:0 0 min(250px,66vw);margin:0;scroll-snap-align:start}.reel figcaption{margin-top:14px;font-weight:700}
+.reel,.cmd code{scrollbar-width:thin;scrollbar-color:#8a8577 transparent}.cmd code{scrollbar-width:none}
+.arr{display:flex;gap:10px}.arr button{width:50px;height:50px;border-radius:50%;border:0;background:var(--k);color:var(--y);font:700 22px/1 Quicksand,sans-serif;cursor:pointer}
+/* install */
+.steps{counter-reset:s;list-style:none;padding:0;margin:36px 0 0;display:grid;gap:26px}
+.steps li{counter-increment:s;display:grid;grid-template-columns:52px 1fr;gap:18px}
+.steps li::before{content:counter(s);width:52px;height:52px;border-radius:50%;background:var(--k);color:var(--y);font-weight:700;font-size:22px;display:grid;place-items:center}
+.cmd{display:flex;gap:10px;align-items:stretch;margin-top:12px;background:var(--k);color:var(--c);border-radius:14px;padding:8px 8px 8px 18px}
+.cmd code{flex:1;overflow-x:auto;white-space:nowrap;font:500 14px/44px ui-monospace,Consolas,monospace}
+.cmd button{min-height:44px;padding:0 18px;border:0;border-radius:10px;background:var(--y);color:var(--k);font:inherit;font-weight:700;cursor:pointer}
+.bar{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:22px}
+.bar div{border-radius:14px;padding:18px 20px;background:var(--k);color:var(--c)}.bar div+div{background:none;color:inherit;box-shadow:inset 0 0 0 2px var(--k)}
+.bar code{display:block;font:600 clamp(15px,1.7vw,19px)/1.4 ui-monospace,Consolas,monospace;margin-bottom:6px}
+.plain{margin:26px 0 0;padding-left:20px;columns:2;column-gap:56px}.plain li{margin-bottom:12px;break-inside:avoid}
+.photo{border-radius:20px;width:100%;max-height:620px;object-fit:cover}
+footer{padding-block:44px}footer p{color:var(--mut);font-size:15px;max-width:90ch}footer .in{display:grid;gap:18px}footer img{height:44px;width:auto}
+@media(max-width:860px){
+.top,.row,#themes .row{grid-template-columns:1fr}.flip>:first-child{order:0}.cols{grid-template-columns:1fr 1fr}.fig{grid-template-columns:1fr 1fr}
+.rise{grid-template-columns:repeat(3,1fr)}.rise .dev:nth-child(1),.rise .dev:nth-child(5){display:none}.rise .dev:nth-child(2){margin-top:20vw}.rise .dev:nth-child(3){margin-top:10vw}.rise .dev:nth-child(4){margin-top:0}
+.duo{max-width:560px;margin-top:40px}#themes .dev{max-width:320px;margin-inline:auto}.plain{columns:1}.photo{object-position:50% 80%}}
+@media(max-width:560px){.cols,.bar{grid-template-columns:1fr}nav a:not(:last-child){display:none}nav a:last-child{display:block}.cmd{flex-wrap:wrap;padding-left:14px}.cmd code{flex-basis:100%}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}#themes{transition:none}}
+</style>
+</head>
+<body>
+<header class="y"><div class="in">
+<nav aria-label="Main"><img src="img/logo_black.png" alt="Tierce" width="248" height="98"><a href="#music">Music</a><a href="#themes">Themes</a><a href="#install">Install</a><a href="https://github.com/kjostuff/tierce-cf">GitHub</a></nav>
+<div class="top"><h1>Your HiBy R3, a note above</h1>
+<div><p class="lead" style="margin:0">Tierce CF is a free custom firmware for the first-generation HiBy R3. A fast new interface, all your music in one place, and the original one menu entry away.</p>
+<div class="btns"><a class="btn" href="#install">Install it</a><a class="btn o" href="#music">See what it does</a></div></div></div>
+<div class="rise" id="rise"></div>
+</div></header>
+
+<section class="k"><div class="in fig">
+<div><b>&lt; 5 s</b><span>to scan a 6,000-track test library, and under 1 s to reopen it</span></div>
+<div><b>27–37 MB</b><span>of memory left free, against about 5 MB with the stock player</span></div>
+<div><b>22</b><span>themes, light and dark, plus the ones you make</span></div>
+<div><b>8</b><span>languages, with matching keyboards</span></div>
+</div></section>
+
+<section class="c" id="music"><div class="in row">
+<div><h2>Artists and albums, not just files</h2>
+<dl><div><dt>Artist pages</dt><dd>Styles, a short text in your language, official links as QR codes, and every album, yours first. Data from MusicBrainz and Wikipedia.</dd></div>
+<div><dt>Complete albums</dt><dd>Only three songs of an album on the card? The rest of the track list is there too. If your server has them, they play in the same queue.</dd></div>
+<div><dt>Browse by style</dt><dd>Genres from your files, tags from the artist pages, folders, playlists and one search for everything.</dd></div></dl>
+<div class="src" aria-label="Where a song comes from">
+<span><svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6zM10 7v3M13 7v3M16 8v2"/></svg>On the card</span>
+<span><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v11h14V10M10 17V11l5-1v6"/><circle cx="8.7" cy="17" r="1.5"/><circle cx="13.7" cy="16" r="1.5"/></svg>On your server</span>
+<span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/></svg>Online</span></div></div>
+<div class="duo"><div class="dev"><img src="img/artist.webp" alt="Artist page with styles, biography, links and albums"></div><div class="dev"><img src="img/album.webp" alt="Album with songs from the card, from the server, and missing ones greyed out"></div></div>
+</div></section>
+
+<section class="k"><div class="in row flip">
+<div><h2>It knows what you like, and what you forgot</h2>
+<dl><div><dt>Suggestions</dt><dd>Songs in the styles you listen to, starting with the ones you play least. Filter by style, or draw again.</dd></div>
+<div><dt>Mix</dt><dd>Tap Mix on any song and the queue becomes up to 60 songs in the same vein.</dd></div>
+<div><dt>Your history stays with you</dt><dd>It is a plain text file on your SD card.</dd></div>
+<div><dt>No server? Nothing to miss</dt><dd>An SD card is all it takes. Navidrome and Jamendo add more songs when you set them up, and stay out of the menu when you don't.</dd></div></dl></div>
+<div class="duo"><div class="dev"><img src="img/suggestions_dark.webp" alt="Suggestions, mixing songs from the card, a server and Jamendo"></div><div class="dev"><img src="img/actions_dark.webp" alt="Actions for a song: play, queue, playlist, Mix, artist info"></div></div>
+</div></section>
+
+<section class="y"><div class="in row">
+<div><h2>The world's radio, and your own server</h2>
+<dl><div><dt>Internet radio</dt><dd>Radio Paradise in FLAC, Radio France, KEXP, NTS, and the worldwide Radio Browser directory. Heard something good? Save the song.</dd></div>
+<div><dt>Navidrome and Subsonic</dt><dd>Stream, download, playlists and favourites. WireGuard takes you home from any Wi-Fi.</dd></div>
+<div><dt>Free catalogues</dt><dd>Jamendo, with your own free key, and Audius. DLNA servers on your Wi-Fi too, tested only against a simulated one so far.</dd></div></dl></div>
+<div class="duo"><div class="dev"><img src="img/radio.webp" alt="Radio home with favourites and stations"></div><div class="dev"><img src="img/navidrome.webp" alt="Albums on a Navidrome server"></div></div>
+</div></section>
+
+<section id="themes"><div class="in row">
+<div><h2>Pick your colours</h2><p class="lead">Twenty-two themes come with it. Try ten of them here, or build your own on the player: choose a background, a text colour and an accent, the rest is worked out for you.</p><div class="pick" id="pick" role="group" aria-label="Themes"></div></div>
+<div class="dev"><img id="shot" src="img/np_neon.webp" alt="Now playing, Neon theme"></div>
+</div></section>
+
+<section class="c"><div class="in"><h2>A serious little player</h2>
+<div class="cols">
+<div><h3>Formats</h3><p>FLAC, MP3, WAV, AIFF, ALAC, AAC, OGG, Opus, WMA, APE and DSD.</p></div>
+<div><h3>Native DSD</h3><p>DSD64 to DSD512 on the wired outputs. Converted to PCM over Bluetooth and coaxial, DSD64 only.</p></div>
+<div><h3>Every output</h3><p>3.5 mm, 2.5 mm balanced, line out, coaxial, Bluetooth. And a USB DAC up to 384 kHz.</p></div>
+<div><h3>Bluetooth, in the open</h3><p>SBC, AAC, aptX, LDAC: see which codec is in use, or force one.</p></div>
+<div><h3>Your sound</h3><p>6-band equalizer, ReplayGain, DAC filter, gapless at a constant sample rate.</p></div>
+<div><h3>Your ears</h3><p>An adjustable volume limit, and a sleep timer.</p></div>
+</div>
+<div class="reel" id="reel" tabindex="0" aria-label="More screens"></div><div class="arr"><button type="button" id="prev" aria-label="Previous screens">←</button><button type="button" id="next" aria-label="Next screens">→</button></div>
+</div></section>
+
+<section class="y" id="install"><div class="in"><h2>One command, then the SD card</h2>
+<p class="lead">First, check your R3. In the original interface, open About and look at the Capacity line.</p>
+<div class="bar"><div><code>16.4 GB | 29.7 GB</code>Vertical bar: supported.</div><div><code>16.4 GB / 29.7 GB</code>Slash: a different kernel. <b>Do not flash.</b></div></div>
+<ol class="steps">
+<li><div><h3>Build your image</h3><p>On Debian, or on Windows with Debian inside WSL. The script downloads HiBy's official firmware, checks it, and adds Tierce.</p><div class="cmd"><code id="cmd">sudo apt update && sudo apt install -y git && git clone https://github.com/kjostuff/tierce-cf ~/tierce-cf && ~/tierce-cf/scripts/build.sh</code><button id="copy">Copy</button></div></div></li>
+<li><div><h3>Copy r3.upt to the root of the SD card</h3><p>Keep the official file somewhere safe: it is your way back. Charge to 50% or more.</p></div></li>
+<li><div><h3>Start the firmware update from the HiBy menu</h3><p>Leave the player alone until it restarts.</p></div></li></ol>
+<div class="btns"><a class="btn" href="https://github.com/kjostuff/tierce-cf#build-and-install">Full instructions on GitHub</a></div>
+</div></section>
+
+<section class="k"><div class="in row">
+<div><h2>Changed your mind?</h2><p class="lead">The HiBy interface never leaves the device. Go back from Settings, or hold Previous while it starts. To remove Tierce completely, flash the official file.</p>
+<h3 style="margin-top:36px">Before you flash</h3>
+<ul class="plain" style="columns:1"><li>Unofficial project, not affiliated with HiBy. A bad flash can leave the player unusable: at your own risk.</li><li>First-generation R3, Bar version only. Not the R3 Pro, not the R3 II.</li><li>Tested on a single player so far. Holding Previous at start-up was tested with a script, not on a real boot.</li><li>Wi-Fi is 2.4 GHz only, and wired remotes cannot change the volume.</li></ul></div>
+<img class="photo" src="img/photo.webp" alt="A HiBy R3 running Tierce CF, with red in-ear monitors" width="720" height="1280">
+</div></section>
+
+<section class="c"><div class="in"><h2>Written by Claude, directed by an R3 owner</h2>
+<p class="lead">Claude, Anthropic's AI model, wrote all of Tierce CF's own code. The owner decided what to build, judged the design, tried it on the real device and sent it back until it was right. The code is open, under the MIT licence.</p>
+<div class="btns"><a class="btn" href="https://github.com/kjostuff/tierce-cf">Read the code</a></div></div></section>
+
+<footer class="k"><div class="in"><img src="img/logo_yellow.png" alt="Tierce" width="248" height="98" style="justify-self:start">
+<p>Tierce is the French word for a musical third. Thanks to FW-tool by snoopy112, LVGL, FFmpeg, Radio Browser, MusicBrainz and the Head-Fi community.</p>
+<p>Real screenshots. Artists, albums and covers are fictional, except the Jamendo songs in Suggestions. Station names and logos, HiBy and R3 belong to their owners.</p></div></footer>
+<script>{
+const $=i=>document.getElementById(i),dev=(f,a)=>`<div class="dev"><img src="img/${f}.webp" alt="${a}"></div>`;
+$('rise').innerHTML=[['artist_sunset','Artist page, Sunset theme'],['suggestions_dark','Suggestions, Dark Tierce theme'],['np','Now playing, Tierce theme'],['radio_dark','Radio, Dark Tierce theme'],['home_cobalt','Queue, Cobalt theme']].map(x=>dev(...x)).join('');
+$('reel').innerHTML=[['equalizer_dark','Equalizer'],['settings_playback_coral','Playback settings'],['filters','DAC filters'],['output','Outputs'],['search','Search'],['radio_explore','World radio'],['tags','Tags'],['navidrome_lemon','Lemon sorbet'],['theme_editor','Theme editor'],['languages','Languages']].map(([f,t])=>`<figure>${dev(f,t+' screen')}<figcaption>${t}</figcaption></figure>`).join('');
+const T=[['Neon','np_neon','#0e0717','#f3ebff','#18f3aa'],['Tierce','np','#f4f2ec','#161614','#f3c62b'],['Dark Tierce','np_dark','#0b0b0a','#f4f1e6','#f3c62b'],['Candy','np_candy','#f2dae4','#232222','#b9127c'],['Cobalt','np_cobalt','#101b42','#e9eefd','#f8cc19'],['Lagoon','np_lagoon','#c5f0ef','#1d1e1e','#c51440'],['Sunset','np_sunset','#2f0e22','#ffebf6','#fd8d33'],['Zesty','np_acid','#221e2c','#efe9fe','#c3ed18'],['Earth','np_earth','#1c1713','#f5eae1','#bfa57e'],['Jewel','np_jewel','#090b26','#ebecff','#27b384']];
+$('pick').innerHTML=T.map((t,i)=>`<button type="button" aria-pressed="${!i}" style="--b:${t[2]};--t:${t[3]};--a:${t[4]}"><i></i>${t[0]}</button>`).join('');
+const set=i=>{const t=T[i],s=$('themes').style;s.setProperty('--tb',t[2]);s.setProperty('--tt',t[3]);s.setProperty('--ta',t[4]);$('shot').src=`img/${t[1]}.webp`;$('shot').alt=`Now playing, ${t[0]} theme`;[...$('pick').children].forEach((b,k)=>b.setAttribute('aria-pressed',k===i))};
+[...$('pick').children].forEach((b,i)=>b.addEventListener('click',()=>set(i)));set(0);
+for(const [b,d] of [['prev',-1],['next',1]])$(b).addEventListener('click',()=>$('reel').scrollBy({left:d*$('reel').clientWidth*.8,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'}));
+$('copy').addEventListener('click',async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText($('cmd').textContent);b.textContent='Copied'}catch{getSelection().selectAllChildren($('cmd'));b.textContent='Selected'}setTimeout(()=>b.textContent='Copy',1800)});
+}</script>
+</body></html>
