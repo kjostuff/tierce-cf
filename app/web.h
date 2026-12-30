@@ -4,6 +4,7 @@
 #include <stddef.h>
 
 #define WEB_UA "TierceCF-R3/0.1"          /* identifiable, sans donnee personnelle */
+#define WEB_UA_MB WEB_UA " ( https://github.com/kjostuff/tierce-cf )"      /* MusicBrainz exige un contact : le depot public ; a lui seul */
 
 typedef struct web web_t;
 typedef struct {

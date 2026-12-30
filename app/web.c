@@ -268,8 +268,8 @@ static web_t *open_req(const char *url0, long long from, int icy, const char *so
                          "SOAPACTION: \"%s\"\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
                          *path == '/' ? "" : "/", (int)strcspn(path, "#"), path, host, soap_action, strlen(post), post);
         else
-            n = snprintf(req, sizeof req, "GET %s%.*s HTTP/1.0\r\nHost: %s\r\nUser-Agent: " WEB_UA "\r\n%s%sConnection: close\r\n\r\n",
-                         *path == '/' ? "" : "/", (int)strcspn(path, "#"), path, host, icy ? "Icy-MetaData: 1\r\n" : "", range);
+            n = snprintf(req, sizeof req, "GET %s%.*s HTTP/1.0\r\nHost: %s\r\nUser-Agent: %s\r\n%s%sConnection: close\r\n\r\n",
+                         *path == '/' ? "" : "/", (int)strcspn(path, "#"), path, host, !strcasecmp(host, "musicbrainz.org") ? WEB_UA_MB : WEB_UA, icy ? "Icy-MetaData: 1\r\n" : "", range);
         char line[1100], location[1024] = "";
         if (n >= (int)sizeof req || raw_write(w, req, n) || read_line(w, line, sizeof line) < 0) { web_close(w); return NULL; }
         memset(r, 0, sizeof *r);

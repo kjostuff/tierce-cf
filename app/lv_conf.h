@@ -29,6 +29,8 @@
 #define LV_USE_TINY_TTF 1
 #define LV_TINY_TTF_FILE_SUPPORT 0
 
+#define LV_USE_QRCODE 1             /* liens des fiches d'artistes, a ouvrir sur le telephone */
+
 #define LV_USE_THEME_DEFAULT 1
 #define LV_THEME_DEFAULT_DARK 1
 #define LV_THEME_DEFAULT_GROW 0

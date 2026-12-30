@@ -10,7 +10,8 @@ enum { JQ_POPULAR, JQ_NEW, JQ_GENRE, JQ_PLAYLISTS, JQ_ARTISTS, JQ_ALBUMS, JQ_TOP
        /* Navidrome (subsonic.c) : l'element ouvert est designe par un texte (tag), pas par un numero */
        JQ_NV_ARTISTS, JQ_NV_ARTIST, JQ_NV_ALBUMS, JQ_NV_NEW, JQ_NV_PLAYED, JQ_NV_RANDOM, JQ_NV_ALBUM, JQ_NV_PLAYLISTS,
        JQ_NV_PLAYLIST, JQ_NV_STARRED, JQ_NV_SEARCH,
-       JQ_NV_GENRES, JQ_NV_GENRE };                     /* genres du serveur (nom dans name), puis albums d'un genre (nom dans tag) */
+       JQ_NV_GENRES, JQ_NV_GENRE,                       /* genres du serveur (nom dans name), puis albums d'un genre (nom dans tag) */
+       JQ_NV_MIX };                                     /* Mix : titres proches d'un titre (son identifiant dans tag) */
 enum { JS_LOADING = 1, JS_OK, JS_OFFLINE, JS_ERR, JS_NOKEY };
 #define JM_BATCH 50                          /* elements demandes d'un coup */
 #define JM_MAX   200                         /* au plus par page (« Voir plus ») */
@@ -22,6 +23,7 @@ enum { JS_LOADING = 1, JS_OK, JS_OFFLINE, JS_ERR, JS_NOKEY };
 #define NV_TRACKS_MAX 500                    /* titres d'une playlist ou des favoris */
 #define NV_ALB_BATCH 100
 #define NV_SEARCH_BATCH 40
+#define NV_MIX_N 100                         /* titres demandes pour un Mix, comme le lecteur web de Navidrome */
 
 typedef struct { uint32_t id; char name[96], sub[72], img[128], sid[44]; } jitem_t;      /* album, artiste ou liste ; sid : Navidrome */
 typedef struct {
@@ -42,7 +44,7 @@ static inline int jq_is_album(int kind) { return kind == JQ_ALBUM || kind == JQ_
 static inline int jq_is_artists(int kind) { return kind == JQ_ARTISTS || kind == JQ_NV_ARTISTS; }
 static inline int jq_is_playlists(int kind) { return kind == JQ_PLAYLISTS || kind == JQ_NV_PLAYLISTS; }
 static inline int jq_is_tracks(int kind) { return kind == JQ_POPULAR || kind == JQ_GENRE || kind == JQ_TOP || kind == JQ_ALBUM || kind == JQ_PLAYLIST || kind == JQ_SEARCH || jq_is_au(kind)
-                                                  || kind == JQ_NV_ALBUM || kind == JQ_NV_PLAYLIST || kind == JQ_NV_STARRED || kind == JQ_NV_SEARCH; }
+                                                  || kind == JQ_NV_ALBUM || kind == JQ_NV_PLAYLIST || kind == JQ_NV_STARRED || kind == JQ_NV_SEARCH || kind == JQ_NV_MIX; }
 static inline int jq_child(int kind)                      /* page ouverte en touchant une ligne d'une page de fiches */
 {
     if (jq_is_nv(kind)) return kind == JQ_NV_GENRES ? JQ_NV_GENRE : kind == JQ_NV_ARTISTS ? JQ_NV_ARTIST : kind == JQ_NV_PLAYLISTS ? JQ_NV_PLAYLIST : JQ_NV_ALBUM;
@@ -58,12 +60,12 @@ void     jm_more(int kind, uint32_t id, const char *tag);
  * d'album repondent en 1 a 14 s, celle des titres en 0,3 s). */
 int      jm_poll(void);                                      /* 1 : une page a change */
 void     jm_cancel(void);                                    /* abandonne la demande en cours */
+int      jm_busy(void);                                      /* 1 : une demande est partie ou attend d'etre lue */
 
 /* Tri d'une page : jm_sort_n renvoie 0 quand la page n'en a pas. Le choix vaut pour toutes les pages du meme genre (par
  * exemple tous les genres de Jamendo), il est garde dans DATA_DIR/online_sort ; en changer vide les pages de ce genre. */
 int      jm_sort_n(int kind);
 const char *jm_sort_name(int kind, int i);
-const char *jm_sort_short(int kind, int i);              /* nom court (pastille de l'en-tete) */
 int      jm_sort_get(int kind);
 void     jm_sort_set(int kind, int i);
 

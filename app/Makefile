@@ -11,7 +11,7 @@ CFLAGS  = -march=mips32r2 -mhard-float -O2 -ffunction-sections -fdata-sections -
 LDFLAGS = -static -pthread -Wl,--gc-sections -s
 EXCL    = ./src/drivers ./src/draw/nxp ./src/draw/renesas ./src/draw/sdl ./src/draw/vg_lite ./src/libs/ffmpeg \
           ./src/libs/freetype ./src/libs/rlottie ./src/libs/thorvg ./src/libs/libpng ./src/libs/libjpeg_turbo \
-          ./src/libs/gif ./src/libs/lodepng ./src/libs/qrcode ./src/libs/barcode ./src/libs/bmp ./src/libs/tjpgd \
+          ./src/libs/gif ./src/libs/lodepng ./src/libs/barcode ./src/libs/bmp ./src/libs/tjpgd \
           ./src/libs/fsdrv ./src/libs/lz4 ./src/libs/rle ./src/others ./src/draw/sw/blend/neon \
           ./src/draw/sw/blend/helium ./src/stdlib/micropython ./src/stdlib/rtthread ./src/stdlib/clib
 LVSRC  := $(shell cd $(LVDIR) && find ./src -name '*.c' $(foreach e,$(EXCL),-not -path '$(e)/*') | sort)
@@ -22,7 +22,7 @@ FF      = ../deps/ffmpeg
 # bibliotheques : ../scripts/get_deps.sh
 TLS     = ../deps/mbedtls
 CABUNDLE ?= /etc/ssl/certs/ca-certificates.crt
-APPOBJ  = $(addprefix $(OUT)/,main.o ui.o theme.o themeuser.o lib.o cover.o audio.o sys.o dsp.o ffdec.o net.o bt.o btbus.o btcaps.o btlow.o jpg.o tjpgd.o fwupd.o web.o stream.o radio.o json.o browse.o netfile.o netcache.o jamendo.o jmdl.o dlna.o dac.o subsonic.o reach.o i18n.o wg.o wgapp.o)
+APPOBJ  = $(addprefix $(OUT)/,main.o ui.o theme.o themeuser.o lib.o cover.o audio.o sys.o dsp.o ffdec.o net.o bt.o btbus.o btcaps.o btlow.o jpg.o tjpgd.o fwupd.o web.o stream.o radio.o json.o browse.o netfile.o netcache.o jamendo.o mb.o jmdl.o dlna.o dac.o subsonic.o reach.o i18n.o wg.o wgapp.o)
 include wg.mk
 .DEFAULT_GOAL := all
 
@@ -48,7 +48,7 @@ $(OUT)/ca_der.h: tools/gen_ca.py $(CABUNDLE)
 	python3 -I tools/gen_ca.py $(CABUNDLE) $@
 $(OUT)/web.o: $(OUT)/ca_der.h
 
-$(OUT)/%.o: %.c app.h ui.h theme.h themes.h themeuser.h lv_conf.h dsp.h ffdec.h net.h bt.h btbus.h btcaps.h btlow.h jpg.h fwupd.h web.h stream.h radio.h json.h browse.h netfile.h netcache.h jamendo.h jmdl.h dlna.h dac.h subsonic.h reach.h i18n.h wgapp.h
+$(OUT)/%.o: %.c app.h ui.h theme.h themes.h themeuser.h lv_conf.h dsp.h ffdec.h net.h bt.h btbus.h btcaps.h btlow.h jpg.h fwupd.h web.h stream.h radio.h json.h browse.h netfile.h netcache.h jamendo.h mb.h jmdl.h dlna.h dac.h subsonic.h reach.h i18n.h wgapp.h
 	@mkdir -p $(OUT)
 	$(CC) $(CFLAGS) -Wextra -Wno-unused-parameter -c $< -o $@
 
@@ -77,4 +77,4 @@ $(OUT)/main.o: splash.h
 i18n_data.h: i18n/strings.txt tools/gen_i18n.py $(wildcard *.c *.inc) themes.h
 	python3 -I tools/gen_i18n.py
 $(OUT)/i18n.o: i18n_data.h
-$(OUT)/ui.o: icons.h $(wildcard codec_logos.h) ui_jm.inc ui_nw.inc ui_thm.inc ui_src.inc ui_fav.inc $(OUT)/version.h
+$(OUT)/ui.o: icons.h $(wildcard codec_logos.h) ui_jm.inc ui_nw.inc ui_mb.inc ui_thm.inc ui_src.inc ui_fav.inc $(OUT)/version.h

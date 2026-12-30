@@ -15,6 +15,7 @@
 #include "theme.h"
 #include "radio.h"
 #include "jamendo.h"
+#include "mb.h"
 #include "dlna.h"
 #include "jmdl.h"
 #include "browse.h"
@@ -47,7 +48,7 @@
 #define CENTER LV_TEXT_ALIGN_CENTER
 
 enum { M_ROOT, M_ARTISTS, M_ALBUMS, M_GENRES, M_TRACKS_ALL, M_PLAYLISTS, M_RECENT_ADD, M_RECENT_PLAY, M_FOLDER,
-       M_ALBUMS_OF, M_TRACKS_ALBUM, M_ALBUMS_GENRE, M_TRACKS_GALB, M_PLAYLIST, M_JM_HOME, M_JM_GENRES, M_JM_PAGE, M_NW_HOME, M_NW_PAGE };
+       M_ALBUMS_OF, M_TRACKS_ALBUM, M_ALBUMS_GENRE, M_TRACKS_GALB, M_PLAYLIST, M_JM_HOME, M_JM_GENRES, M_JM_PAGE, M_NW_HOME, M_NW_PAGE, M_MB_PAGE };
 enum { R_ART, R_ALB, R_GEN, R_TIT, R_PL, R_NEW, R_HIST, R_DIR, R_JAM, R_AU, R_NET, R_NAVI, R_N };
 static const int ROOT_ORDER[R_N] = {R_NAVI, R_JAM, R_AU, R_NET, R_ART, R_ALB, R_GEN, R_TIT, R_PL, R_NEW, R_HIST, R_DIR};   /* lignes du menu */
 /* sources en ligne affichees ou non (Reglages › Sources en ligne, ui_src.inc) */
@@ -77,7 +78,7 @@ enum {
     A_RQ_OPEN, A_RSHOW_OPEN, A_RSHOW0, A_RSHOW1, A_RSHOW2, A_RSHOW3, A_RSHOW4, A_LANG_OPEN, A_NB_M, A_NB_P, A_CC_M, A_CC_P, A_CC_CLEAR, A_DL_DIR, A_BT_CODEC,
     A_WFN0 = 100, A_BTN0 = 140, A_TZ0 = 120, A_RG0 = 220, A_PRE0 = 230, A_LANG0 = 240, A_LANG_LAST = A_LANG0 + LANG_N - 1, A_SRC0 = 260, A_AZ0 = 300, A_SH0 = 450, A_KEY0 = 500
 };
-enum { SA_URL = SRC_N, SA_USER, SA_PASS, SA_TEST, SA_JMKEY, SA_OPEN, SA_NPFAV, SA_N };     /* A_SRC0 + ... */
+enum { SA_URL = SRC_N, SA_USER, SA_PASS, SA_TEST, SA_JMKEY, SA_OPEN, SA_NPFAV, SA_NPMIX, SA_NPMB, SA_N };     /* A_SRC0 + ... */
 
 _Static_assert(A_BT_CODEC < A_WFN0, "identifiants d'action : A_WFN0 est reserve");
 typedef struct vlist {
@@ -89,6 +90,8 @@ typedef struct vlist {
     void (*act)(struct vlist *, int i, int which);     /* RA_PLAY / RA_PLUS / RA_DOTS / RA_HOLD (appui long) */
     int held;                                          /* un appui long vient d'etre traite : ignorer le CLICKED qui suit */
     int center_solo;                                   /* ligne sans sous-titre : titre centre en hauteur */
+    int y0;                                            /* hauteur de l'en-tete qui defile avec la liste (0 : aucun) */
+    int tcut;                                          /* largeur retiree aux titres (icone a cote de la duree) */
     int rh;                                            /* hauteur de ligne (56 ; 64 avec miniature de 52 px ; 48 en recherche) */
     int (*thumb)(struct vlist *, int i, const char **path, const char **album, const char **artist);   /* miniature : 0 aucune, sinon cote (40 ou 52) */
     uint16_t *tbuf[POOL];                              /* pixels des miniatures (alloues a la demande) */
@@ -104,7 +107,7 @@ static lib_t *lib;
 static model_t stk[8];
 static int depth, tab, tab_scroll[4];
 static lv_obj_t *n_mg, *n_mg_bg, *n_mg_on, *n_mg_off;                           /* egaliseur magique (ecran de lecture) */
-static lv_obj_t *l_load, *l_dl_btn, *l_sort_chip, *l_sort_lb, *l_sort_ar, *l_dlp, *l_dlp_t, *n_dl, *n_dl_t;      /* Jamendo (ui_jm.inc) */
+static lv_obj_t *l_load, *l_dl_btn, *l_sort_chip, *l_dlp, *l_dlp_t, *n_dl, *n_dl_t, *n_mix, *n_info;      /* Jamendo (ui_jm.inc) */
 static astatus_t cur;
 static unsigned seen_rev = (unsigned)-1;
 static int seeking, scan_running;
@@ -471,7 +474,7 @@ enum { SI_GLOBE, SI_WIFI, SI_SUN, SI_HEAD, SI_BOOKS, SI_POWER, SI_GEAR, SI_BATT,
        SI_BT, SI_THEME, SI_CAP, SI_SORT, SI_USER, SI_RADIO, SI_WAIT, SI_PICTURE, SI_TRASH, SI_FOLDER, SI_RESUME, SI_MOON,
        SI_WIFIOFF, SI_CLOCK, SI_REFRESH, SI_INFO, SI_BOLT, SI_SHEET, SI_GAUGE, SI_UPLOAD, SI_UTURN, SI_EYE, SI_LANG };
 _Static_assert(SI_LANG < SICON_N, "icons.h a regenerer");
-static lv_obj_t *acc_ic[48];             /* icones a la couleur d'accent (lignes et choix des Reglages) */
+static lv_obj_t *acc_ic[64];             /* icones a la couleur d'accent (lignes et choix des Reglages) */
 static int nacc_ic;
 static const lv_image_dsc_t *sicon_dsc(int k)
 {
@@ -566,7 +569,7 @@ static void row_layout(vlist_t *v, lv_obj_t *r, int th, int mode)
     if (mode == RZ_PLAYPLUS || mode == RZ_PLUS) lv_obj_clear_flag(c5, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(c5, LV_OBJ_FLAG_HIDDEN);
     if (mode == RZ_DOTS) lv_obj_clear_flag(c6, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(c6, LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_y(c4, ry); lv_obj_set_y(c5, ry); lv_obj_set_y(c6, ry);
-    int w = (mode == RZ_NONE ? SW - 70 : mode == RZ_PLAYPLUS ? 236 : 232) - tx;
+    int w = (mode == RZ_NONE ? SW - 70 - v->tcut : mode == RZ_PLAYPLUS ? 236 : 232 - v->tcut) - tx;
     for (int k = 0; k < 2; k++) {
         lv_obj_t *t = lv_obj_get_child(r, k);
         int solo = v->center_solo && !k && !lv_label_get_text(lv_obj_get_child(r, 1))[0];
@@ -627,7 +630,7 @@ static void row_thumb(vlist_t *v, int slot, lv_obj_t *r, int th, const char *p, 
 }
 static void vl_update(vlist_t *v, int force)
 {
-    int first = lv_obj_get_scroll_y(v->obj) / v->rh;
+    int first = (lv_obj_get_scroll_y(v->obj) - v->y0) / v->rh;
     if (first < 0) first = 0;
     for (int k = 0; k < POOL; k++) {
         int idx = first + k, slot = idx % POOL;
@@ -635,7 +638,7 @@ static void vl_update(vlist_t *v, int force)
         if (idx >= v->n) { if (v->idx[slot] != -2 || force) { lv_obj_add_flag(r, LV_OBJ_FLAG_HIDDEN); v->idx[slot] = -2; } continue; }
         lv_obj_clear_flag(r, LV_OBJ_FLAG_HIDDEN);
         if (force || v->idx[slot] != idx) {
-            v->fill(v, slot, idx); v->idx[slot] = idx; lv_obj_set_y(r, idx * v->rh);
+            v->fill(v, slot, idx); v->idx[slot] = idx; lv_obj_set_y(r, v->y0 + idx * v->rh);
             const char *cp = NULL, *ca = NULL, *cr = NULL;
             int th = v->thumb ? v->thumb(v, idx, &cp, &ca, &cr) : 0;
             row_layout(v, r, th, v->rz ? v->rz(v, idx) : RZ_NONE);
@@ -647,7 +650,7 @@ static void vl_scroll_cb(lv_event_t *e) { vl_update(lv_event_get_user_data(e), 0
 static void vl_reset(vlist_t *v, int n, int scroll)
 {
     v->n = n;
-    lv_obj_set_pos(v->spacer, 0, n > 0 ? n * v->rh - 1 : 0);
+    lv_obj_set_pos(v->spacer, 0, n > 0 || v->y0 ? v->y0 + n * v->rh - 1 : 0);
     lv_obj_scroll_to_y(v->obj, scroll, LV_ANIM_OFF);
     for (int k = 0; k < POOL; k++) v->idx[k] = -3;
     vl_update(v, 1);
@@ -761,6 +764,8 @@ static void row_set(lv_obj_t *r, const char *a, const char *b, const char *c, in
     int ty = b[0] ? 6 : 18;                                 /* sans sous-titre : titre au milieu de la ligne */
     if (lv_obj_get_style_y(t, 0) != ty) lv_obj_set_y(t, ty);
     set_txt(lv_obj_get_child(r, 2), c);
+    lv_obj_t *mk = lv_obj_get_child(r, 13);                 /* marque « sur la carte » des fiches (ui_mb.inc) */
+    if (mk) lv_obj_add_flag(mk, LV_OBJ_FLAG_HIDDEN);
 }
 static lv_obj_t *row_create(vlist_t *v, lv_obj_t *parent)
 {
@@ -866,6 +871,31 @@ static int root_count(int r)
     }
     return -1;
 }
+static struct { char artist[96], album[96]; } mb_sel;           /* vise par la feuille d'actions ouverte */
+static lv_obj_t *mb_ret;                                        /* ecran d'ou la fiche a ete ouverte */
+static int mb_depth;                                /* profondeur de la fiche ouverte depuis un autre ecran (0 : aucune) */
+static void mb_open(const char *artist, const char *album);
+static void mb_sel_set(const char *artist, const char *album);
+static int mb_row_h(const model_t *m);
+static const char *mb_crumb(int i);
+static int mb_other_btn(const model_t *m);
+static void mb_header(void);
+static void mb_build(void);
+/* reste d'un album de la bibliotheque (ui_mb.inc) : lignes ajoutees sous les titres de la carte */
+static int xa_n(const model_t *m);
+static void xa_clear(void);
+static void xa_fill(vlist_t *v, int slot, int i);
+static void xa_act(int i, int which);
+static void xa_menu(int i);
+static int xa_play(const model_t *m, int i);
+static int xa_has(int i);
+static uint32_t xa_ms(const model_t *m);
+static void row_mark(vlist_t *v, int slot, int icon, int x);
+static int xa_row(const model_t *m, int i) { return m->kind == M_TRACKS_ALBUM && i >= lib->albs[m->arg].nt ? i - lib->albs[m->arg].nt : -1; }
+static lv_obj_t *l_mb_btn;                                      /* « autres artistes de ce nom » */
+static const char *like_artist(void);
+static void np_mb(void);
+static void np_mb_refresh(void);
 static void jm_fill(vlist_t *v, int slot, int i);
 static int jm_count(const model_t *m);
 static int jm_view(int kind);
@@ -883,6 +913,11 @@ static void jm_sort_page(void);
 static void jm_message(void);
 static void jm_sheet_act(int id);
 static void jm_play_all(void);
+static void mix_start(const lib_t *l, int i);
+static int mix_can(const lib_t *l, int i);
+static void np_mix(void);
+static void np_mix_refresh(void);
+static const track_t *np_online(void);
 static void jm_dl_page(void);
 static void jm_cover_show(void);
 static void jm_build(void);
@@ -905,7 +940,7 @@ static int model_count(const model_t *m)
     case M_RECENT_PLAY: return hist_n;
     case M_FOLDER: return lib->dv[m->arg].nd + lib->dv[m->arg].nt;
     case M_ALBUMS_OF: return lib->arts[m->arg].na;
-    case M_TRACKS_ALBUM: return lib->albs[m->arg].nt;
+    case M_TRACKS_ALBUM: return lib->albs[m->arg].nt + xa_n(m);
     case M_ALBUMS_GENRE: return lib->gens[m->arg].nga;
     case M_TRACKS_GALB: return lib->galbs[m->arg].nt;
     case M_PLAYLIST: return pl_n;
@@ -977,6 +1012,7 @@ static void lib_fill(vlist_t *v, int slot, int i)
     int playing = 0, dim = 0;
     a[0] = b[0] = c[0] = 0;
     if (jm_view(m->kind)) { jm_fill(v, slot, i); return; }
+    if (lib && xa_row(m, i) >= 0) { if (xa_row(m, i) < xa_n(m)) xa_fill(v, slot, xa_row(m, i)); return; }
     switch (m->kind) {
     case M_ROOT: {
         int r = root_vis[i], n = root_count(r);
@@ -1040,10 +1076,12 @@ static void lib_fill(vlist_t *v, int slot, int i)
     }
     row_set(v->row[slot], a, b, c, playing);
     if (dim) theme_text(lv_obj_get_child(v->row[slot], 0), T_TX2);
+    if (m->kind == M_TRACKS_ALBUM && xa_n(m)) row_mark(v, slot, BI_CARD, 226);
 }
 static void push(int kind, int arg, const char *title);
 static void play_from(const model_t *m, int i)
 {
+    if (xa_n(m)) { if (!xa_play(m, i)) xa_menu(xa_row(m, i)); return; }
     int n, off;
     const int *l = track_list(m, &n, &off);
     int start = i - off;
@@ -1194,12 +1232,15 @@ static void q_refresh(int reset_scroll)
 }
 
 /* ====================================================================== jalon 3 : actions, feuille d'actions, playlists */
-enum { S_PLAY = 1, S_NEXT, S_END, S_TOPL, S_UP, S_DN, S_RM, S_EDIT, S_REN, S_DEL, S_DELOK, S_SAVEQ, S_CLEARQ, S_WF_CONN, S_WF_FORGET, S_WF_FORGETOK, S_BT_CONN, S_BT_DISC, S_BT_FORGET, S_BT_FORGETOK, S_PWROFF, S_REBOOT, S_FW_GO, S_HIBY_GO, S_R_PLAY, S_R_UP, S_R_DN, S_R_PIN, S_R_UNPIN, S_L_PLAY, S_L_ADD, S_L_DEL, S_T15, S_T30, S_T45, S_T60, S_TOFF, S_JM_DL, S_JA_PLAY, S_JA_NEXT, S_JA_END, S_JA_DL, S_JM_DLSTOP, S_Q_MAX, S_Q_HIGH, S_Q_ECO, S_CC_CLEAR, S_BC_0, S_BC_1, S_BC_2, S_BC_3, S_BC_4, S_BC_5, S_SORT0, S_SORT1, S_SORT2, S_SORT3, S_SORT4, S_SORT5, S_TH_BLANK, S_TH_DUP, S_TH_DROP, S_TH_DELOK, S_JA_PL, S_PLRM, S_LINE_GO, S_COAX_GO };
+enum { S_PLAY = 1, S_NEXT, S_END, S_TOPL, S_UP, S_DN, S_RM, S_EDIT, S_REN, S_DEL, S_DELOK, S_SAVEQ, S_CLEARQ, S_WF_CONN, S_WF_FORGET, S_WF_FORGETOK, S_BT_CONN, S_BT_DISC, S_BT_FORGET, S_BT_FORGETOK, S_PWROFF, S_REBOOT, S_FW_GO, S_HIBY_GO, S_R_PLAY, S_R_UP, S_R_DN, S_R_PIN, S_R_UNPIN, S_L_PLAY, S_L_ADD, S_L_DEL, S_T15, S_T30, S_T45, S_T60, S_TOFF, S_JM_DL, S_JA_PLAY, S_JA_NEXT, S_JA_END, S_JA_DL, S_JM_DLSTOP, S_Q_MAX, S_Q_HIGH, S_Q_ECO, S_CC_CLEAR, S_BC_0, S_BC_1, S_BC_2, S_BC_3, S_BC_4, S_BC_5, S_SORT0, S_SORT1, S_SORT2, S_SORT3, S_SORT4, S_SORT5, S_TH_BLANK, S_TH_DUP, S_TH_DROP, S_TH_DELOK, S_JA_PL, S_PLRM, S_LINE_GO, S_COAX_GO, S_MIX, S_MB, S_MB_JAM, S_MB_AU, S_MB_ADD };
 enum { NM_NEW, NM_RENAME, NM_DLDIR, NM_THEME, NM_NVURL, NM_NVUSER, NM_NVPASS, NM_JMKEY };
 static void thm_sheet_act(int id);
 static void ted_set_name(const char *s);
 static void ted_cancel(void);
 typedef struct { const char *icon, *label; int id, danger, off; } gc_t;      /* case de la feuille : icone, libelle, action */
+static gc_t mb_cell(void);
+static void mb_track_act(int id);
+static lv_obj_t *bicon(lv_obj_t *p, int x, int y, int k, uint32_t color);
 
 /* cible de l'action en cours : jeu de pistes (indices dans cx.lib), playlist visee */
 static struct { lib_t *lib; int *idx, n; char name[96], plpath[320]; } cx;
@@ -1319,6 +1360,7 @@ static void cells_set(cell_t *c, const gc_t *it, int n)
             }
         }
         else if (it[k].icon[0] == 1) { set_txt(c[k].ic, ""); icon_at(c[k].ib, it[k].icon[1], 54, 17, role); }
+        else if (it[k].icon[0] == 3) { set_txt(c[k].ic, ""); bicon(c[k].ib, 42, 5, it[k].icon[1] - 'A', theme_cur()->text); }     /* icone de icons.h */
         else set_txt(c[k].ic, it[k].icon);
         if (it[k].off) lv_obj_clear_flag(c[k].b, LV_OBJ_FLAG_CLICKABLE); else lv_obj_add_flag(c[k].b, LV_OBJ_FLAG_CLICKABLE);
     }
@@ -1836,6 +1878,7 @@ static int lib_rz(vlist_t *v, int i)
     (void)v;
     const model_t *m = &stk[depth];
     if (jm_view(m->kind)) return jm_rz(i);
+    if (xa_row(m, i) >= 0) return xa_row(m, i) < xa_n(m) && xa_has(xa_row(m, i)) ? RZ_PLUS : RZ_NONE;
     switch (m->kind) {
     case M_ROOT: return RZ_NONE;
     case M_ARTISTS: case M_ALBUMS: case M_ALBUMS_OF: case M_GENRES: case M_ALBUMS_GENRE: case M_PLAYLISTS: return RZ_PLAYPLUS;
@@ -1942,13 +1985,19 @@ static void lib_sheet(int i)
         sheet_open(name, sub, it, 5);
         return;
     }
-    gc_t it[5] = {{IC_PLAY, tr("Lire"), S_PLAY, 0, 0}, {IC_NEXT, tr("Lire ensuite"), S_NEXT, 0, 0}, {IC_END, tr("En dernier"), S_END, 0, 0}, {IC_ADD, tr("Playlist…"), S_TOPL, 0, 0},
+    gc_t it[6] = {{IC_PLAY, tr("Lire"), S_PLAY, 0, 0}, {IC_NEXT, tr("Lire ensuite"), S_NEXT, 0, 0}, {IC_END, tr("En dernier"), S_END, 0, 0}, {IC_ADD, tr("Playlist…"), S_TOPL, 0, 0},
                   {IC_RM, tr("Retirer"), S_PLRM, 1, 0}};
     int nit = 4;
     if (m->kind == M_PLAYLIST && m->arg < npl) {         /* dans une playlist ouverte : l'en retirer */
         snprintf(cx.plpath, sizeof cx.plpath, "%s", pls[m->arg].path);
         plrm_k = i;
         nit = 5;
+    }
+    if (n == 1 && mix_can(cx.lib, cx.idx[0])) it[nit++] = (gc_t){LV_SYMBOL_SHUFFLE, "Mix", S_MIX, 0, 0};    /* un titre Navidrome d'une playlist */
+    if (nit < 6 && (n == 1 || m->kind == M_ARTISTS || m->kind == M_ALBUMS || m->kind == M_ALBUMS_OF)) {
+        const track_t *t = &cx.lib->tr[cx.idx[0]];
+        mb_sel_set(m->kind == M_ARTISTS ? name : LS(cx.lib, t->artist), m->kind == M_ARTISTS ? "" : LS(cx.lib, t->album));
+        it[nit++] = mb_cell();
     }
     if (n > 1) snprintf(sub + strlen(sub), sizeof sub - strlen(sub), tr(" · %d titres"), n);
     sheet_open(name, sub, it, nit);
@@ -1957,6 +2006,7 @@ static void lib_act(vlist_t *v, int i, int which)
 {
     (void)v;
     if (jm_view(stk[depth].kind)) { jm_act(i, which); return; }
+    if (lib && xa_row(&stk[depth], i) >= 0) { if (xa_row(&stk[depth], i) < xa_n(&stk[depth])) xa_act(xa_row(&stk[depth], i), which); return; }
     if (which == RA_HOLD || which == RA_DOTS) { lib_sheet(i); return; }
     int n; char name[96], sub[8];
     int *a = lib_collect(i, &n, name, sizeof name, sub, sizeof sub);
@@ -1990,6 +2040,7 @@ static void play_all_page(void)
 {
     if (jm_view(stk[depth].kind)) { jm_play_all(); return; }
     int n;
+    if (xa_n(&stk[depth])) { if ((n = xa_play(&stk[depth], 0))) toast_n(TN_PLAY, n); return; }
     int *a = page_tracks(&n);
     if (a && n > 0) { audio_play_queue(mlib(&stk[depth]), a, n, 0); toast_n(TN_PLAY, n); }
     free(a);
@@ -2101,6 +2152,9 @@ static void sheet_act(int id)
     case S_NEXT: if (cx.lib && cx.n) { audio_queue_add(cx.lib, cx.idx, cx.n, 1); toast_n(TN_NEXT, cx.n); } cx_clear(); break;
     case S_END: if (cx.lib && cx.n) { audio_queue_add(cx.lib, cx.idx, cx.n, 0); toast_n(TN_END, cx.n); } cx_clear(); break;
     case S_TOPL: case S_SAVEQ: plw_open(cx.lib, cx.idx, cx.n, cx.name); cx_clear(); break;
+    case S_MIX: if (cx.lib && cx.n) mix_start(cx.lib, cx.idx[0]); cx_clear(); break;
+    case S_MB_JAM: case S_MB_AU: case S_MB_ADD: mb_track_act(id); break;
+    case S_MB: cx_clear(); mb_open(mb_sel.artist, mb_sel.album); break;
     case S_PLRM:
         if (!pl_remove_from(cx.plpath, plrm_k)) { ui_toast(tr("Retiré de la playlist")); pl_view_changed(cx.plpath); }
         cx_clear();
@@ -2139,17 +2193,18 @@ static void sheet_act(int id)
 /* ====================================================================== recherche (design B5 : puces Tout / Artistes / Albums / Titres / Radios / Jamendo)
  * Le local repond tout de suite ; l'en ligne (annuaire des radios, Jamendo) part 300 ms apres la derniere touche et
  * s'ajoute en bas de la liste dans l'ordre d'arrivee : les lignes deja affichees ne bougent jamais. */
-enum { SR_ART, SR_ALB, SR_TRK, SR_RAD, SR_RB, SR_JART, SR_JALB, SR_JTRK, SR_WAIT, SR_MSG, SR_SORT, SR_MORE };
+enum { SR_ART, SR_ALB, SR_TRK, SR_RAD, SR_RB, SR_JART, SR_JALB, SR_JTRK, SR_WAIT, SR_MSG, SR_MORE };
 enum { SF_ALL, SF_ART, SF_ALB, SF_TRK, SF_RAD, SF_JAM, SF_AU, SF_NV, SF_N };      /* SF_AU, SF_NV : Audius, Navidrome (jamais dans « Tout ») */
 #define SR_NET_MIN 2                               /* caracteres au moins avant la premiere demande en ligne */
 #define SR_NET_MS 300
 #define SR_RAD_MAX 32
-static lv_obj_t *sr_field, *sr_clear, *sr_hint, *sr_nav, *sr_chip[SF_N], *sr_chip_l[SF_N], *sr_chip_end, *sr_load;
+static lv_obj_t *sr_field, *sr_clear, *sr_hint, *sr_nav, *sr_chip[SF_N], *sr_chip_l[SF_N], *sr_chip_end, *sr_chip_row, *sr_sort, *sr_load;
 static vlist_t vs;
 static char sq[64];
 static search_t sres;
 static struct { int type, i; } *srr;
 static int nsr, sr_kb_on, sr_depth, sr_filter;
+static int sr_from_mb;                             /* recherche lancee depuis une fiche d'album : le geste y ramene */
 static lv_timer_t *sr_tmr, *sr_net_tmr;
 static int sr_rad[SR_RAD_MAX], sr_nrad;            /* stations integrees dont le nom (ou le groupe) correspond */
 static rbst_t *sr_rb;                              /* copie des resultats de l'annuaire */
@@ -2261,7 +2316,7 @@ static void sr_rows(int reset)
     int jn = ok ? jp->n : 0, nart = ok ? jp->nart : 0, nalb = ok ? jp->nit - jp->nart : 0;
     free(srr);
     srr = malloc(sizeof(*srr) * (size_t)(sres.nart + sres.nalb + sres.ntrk + sr_nrad + sr_nrb + nart + nalb + jn + 4));
-    int sortrow = (sr_filter == SF_JAM || sr_filter == SF_AU) && sq[0];        /* première ligne : « Trier par » (jamais dans « Tout ») */
+    int sortrow = (sr_filter == SF_JAM || sr_filter == SF_AU) && sq[0];        /* icone de tri a droite des puces (jamais dans « Tout », pas de tri chez Navidrome) */
     nsr = 0;
 #define ADD(t, k) do { srr[nsr].type = (t); srr[nsr].i = (k); nsr++; } while (0)
     if (srr) {
@@ -2273,7 +2328,6 @@ static void sr_rows(int reset)
             int jm = sr_first == 2 ? k == 0 : k == 1;
             if (!jm && (all || sr_filter == SF_RAD)) for (int i = 0; i < sr_nrb && i < (all ? 4 : sr_nrb); i++) ADD(SR_RB, i);
             if (jm && (all || sr_page_chip(sr_filter))) {
-                if (sortrow) ADD(SR_SORT, 0);
                 for (int i = 0; i < nart && i < (all ? 3 : nart); i++) ADD(SR_JART, i);
                 for (int i = 0; i < nalb && i < (all ? 3 : nalb); i++) ADD(SR_JALB, i);
                 for (int i = 0; i < jn && i < (all ? 6 : jn); i++) ADD(SR_JTRK, i);
@@ -2295,9 +2349,15 @@ static void sr_rows(int reset)
     if (wait) lv_obj_set_y(sr_load, (nsr - 1) * vs.rh + 17);
     loader_show(sr_load, wait);
     sr_chips();
-    lv_obj_set_y(sr_hint, SR_TOP + 24 + (srr && sortrow ? 48 : 0));
+    vis(sr_sort, sortrow);
+    lv_obj_set_width(sr_chip_row, sortrow ? SW - 12 - 40 - 6 : SW);
+    static int seen;                                /* place ou largeur changee (« Jamendo 28 ») : la puce choisie reste entiere */
+    lv_obj_update_layout(sr_chip_row);
+    int now = sr_filter << 12 | sortrow << 11 | lv_obj_get_width(sr_chip[sr_filter]);
+    if (now != seen) { seen = now; if (sr_filter) lv_obj_scroll_to_view(sr_chip[sr_filter], LV_ANIM_OFF); else lv_obj_scroll_to_x(sr_chip_row, 0, LV_ANIM_OFF); }
+    lv_obj_set_y(sr_hint, SR_TOP + 24);
     if (!sq[0]) { lv_label_set_text(sr_hint, tr("Cherche un artiste, un album, un titre ou une radio.\nLes accents et la casse sont ignorés.")); lv_obj_clear_flag(sr_hint, LV_OBJ_FLAG_HIDDEN); }
-    else if (nsr <= (srr && sortrow ? 1 : 0)) {
+    else if (nsr == 0) {
         char b[120];
         snprintf(b, sizeof b, tr("Aucun résultat pour « %.40s »"), sq);
         lv_label_set_text(sr_hint, b);
@@ -2398,12 +2458,27 @@ static void sr_enter(void)                          /* « ✓ » du clavier : on
 }
 static void search_open(void)
 {
+    sr_from_mb = 0;
     go(scr_search);
     sr_set_kb(1);
     sr_changed();
     if (!sq[0]) sr_run();
     lv_obj_update_layout(sr_chip[sr_filter]);           /* puce deja choisie (Audius, Navidrome) : en vue */
     lv_obj_scroll_to_view(sr_chip[sr_filter], LV_ANIM_OFF);
+}
+/* recherche toute prete dans une source en ligne, sans clavier */
+static void search_for(const char *q, int filter)
+{
+    sr_net_stop();
+    snprintf(sq, sizeof sq, "%s", q);
+    for (size_t k = strlen(sq); k && q[k] && (q[k] & 0xC0) == 0x80;) sq[--k] = 0;      /* pas de caractere coupe */
+    sr_filter = filter;
+    go(scr_search);
+    sr_changed();
+    sr_enter();
+    lv_obj_update_layout(sr_chip[sr_filter]);
+    lv_obj_scroll_to_view(sr_chip[sr_filter], LV_ANIM_OFF);
+    sr_from_mb = 1;
 }
 static void sr_fill(vlist_t *v, int slot, int i)
 {
@@ -2468,7 +2543,6 @@ static void sr_fill(vlist_t *v, int slot, int i)
         break;
     }
     case SR_MSG: snprintf(a, sizeof a, "%s", sr_msg() ? sr_msg() : ""); dim = 1; break;
-    case SR_SORT: snprintf(a, sizeof a, tr("Trier par : %s"), jm_sort_name(sr_jk(), jm_sort_get(sr_jk()))); snprintf(b, sizeof b, tr("Toucher pour changer")); dim = 1; break;
     case SR_MORE: snprintf(a, sizeof a, "%s", jp && jp->more == 2 ? tr("Chargement…") : tr("Voir plus")); break;
     default: break;                                 /* SR_WAIT : trois points par-dessus */
     }
@@ -2554,7 +2628,6 @@ static void sr_click(vlist_t *v, int i)
         break;
     case SR_JTRK: if (jp && jp->lib) audio_play_queue(jp->lib, jp->idx, jp->n, srr[i].i); break;
     case SR_MSG: sr_net_go(1); break;
-    case SR_SORT: jm_sort_sheet(sr_jk(), sr_filter == SF_AU ? tr("Recherche Audius") : tr("Recherche Jamendo")); break;     /* pas de tri chez Navidrome */
     case SR_MORE: if (jp) { jm_more(sr_jk(), 0, sr_net_q); sr_rows(0); } break;
     default: break;
     }
@@ -2603,7 +2676,7 @@ static void sr_act(vlist_t *v, int i, int which)
         if (jp && jp->it) { const jitem_t *x = &jp->it[jp->nart + srr[i].i]; jm_album_sheet(x->id, x->sid, x->name, x->sub); }
         return;
     }
-    if (type == SR_JART || type == SR_WAIT || type == SR_MSG || type == SR_SORT || type == SR_MORE) { sr_click(v, i); return; }
+    if (type == SR_JART || type == SR_WAIT || type == SR_MSG || type == SR_MORE) { sr_click(v, i); return; }
     if (!lib) return;
     int n; char name[96], sub[96];
     int *a = sr_collect(i, &n, name, sizeof name, sub, sizeof sub);
@@ -2626,6 +2699,7 @@ static void sr_chip_cb(lv_event_t *e)
     lv_obj_update_layout(sr_chip[sr_filter]);
     lv_obj_scroll_to_view(sr_chip[sr_filter], LV_ANIM_ON);
 }
+static lv_obj_t *sort_btn(lv_obj_t *p, int x, int y);
 static void build_search(void)
 {
     scr_search = new_screen();
@@ -2649,6 +2723,8 @@ static void build_search(void)
         sr_chip_l[k] = ico(sr_chip[k], "", f13, T_TX, 0, 0, 60, 40);
     }
     sr_chip_end = obj(row, 0, 0, 1, 1);
+    sr_chip_row = row;
+    sr_sort = sort_btn(scr_search, SW - 12 - 40, 88);
     vs.rh = 48;
     vl_build(&vs, scr_search, SR_TOP, NAV_Y - SR_TOP, sr_fill, sr_click);
     vs.act = sr_act;
@@ -2712,7 +2788,8 @@ static void page_sub(const model_t *m, char *o, size_t n)
     case M_TRACKS_ALBUM: case M_TRACKS_GALB: {
         const int *l = m->kind == M_TRACKS_ALBUM ? lib->alb_tracks + lib->albs[m->arg].t0 : lib->gen_tracks + lib->galbs[m->arg].t0;
         uint64_t ms = 0;
-        for (int i = 0; i < m->n; i++) ms += lib->tr[l[i]].dur_ms;
+        for (int i = 0; i < m->n - xa_n(m); i++) ms += lib->tr[l[i]].dur_ms;
+        ms += xa_ms(m);
         snprintf(o, n, "%s · %d min", trc(m->n, "%d titre", "%d titres"), (int)((ms + 30000) / 60000));
         break;
     }
@@ -2726,15 +2803,16 @@ static void top_refresh(void)
     int pa = page_has_playall(m), pl = m->kind == M_PLAYLIST, az = model_az(m) && m->kind != M_PLAYLISTS;
     int jd = jm_has_dlbtn(m), js = jm_has_sort(m);
     int right = pl || jd ? 12 + 104 + 8 + 48 + 8 : pa ? 12 + 104 + 8 : m->kind == M_PLAYLISTS ? 12 + 48 + 8 : az ? 12 + 64 + 8 : 12;
-    const char *sn = js ? jm_sort_short(m->arg, jm_sort_get(m->arg)) : "";
-    int sw = js ? (int)lv_text_get_width(sn, strlen(sn), f13, 0) : 0, cw = sw + 24 + 28;       /* pastille de tri : texte + fleche */
-    if (js) right = (pa ? 12 + 104 + 8 : 12) + cw + 8;
+    int mo = mb_other_btn(m);
+    if (mo) right = 12 + 48 + 8;
+    if (js) right = (pa ? 12 + 104 + 8 : 12) + 40 + 8;
     int top = depth ? LIB_TOP1 : LIB_TOP0, by = depth ? 112 : 88;                /* ligne des boutons de droite */
     if (depth) {
         char b[400] = "", sub[96];
-        for (int i = 0; i <= depth; i++) {
+        int from = mb_depth && depth >= mb_depth ? mb_depth : 0;      /* fiche ouverte d'un autre ecran : la suite seulement */
+        for (int i = from; i <= depth; i++) {
             size_t l = strlen(b);
-            snprintf(b + l, sizeof b - l, "%s%s", i ? "  ›  " : "", stk[i].title);
+            snprintf(b + l, sizeof b - l, "%s%s", i > from ? "  ›  " : "", mb_crumb(i));
         }
         set_txt(l_crumb, b);
         lv_obj_clear_flag(l_crumb_t, LV_OBJ_FLAG_HIDDEN);
@@ -2760,13 +2838,9 @@ static void top_refresh(void)
     lv_obj_set_y(l_menu_btn, by - 4);
     lv_obj_set_y(l_dl_btn, by - 4);
     vis(l_dl_btn, jd);
-    if (js) {
-        set_txt(l_sort_lb, sn);
-        lv_obj_set_width(l_sort_lb, sw + 24);
-        lv_obj_set_x(l_sort_ar, sw + 24);
-        lv_obj_set_pos(l_sort_chip, (pa ? SW - 12 - 104 - 8 : SW - 12) - cw, by + 4);
-        lv_obj_set_size(l_sort_chip, cw, 32);
-    }
+    vis(l_mb_btn, mo);
+    lv_obj_set_y(l_mb_btn, by - 6);
+    if (js) lv_obj_set_pos(l_sort_chip, (pa ? SW - 12 - 104 - 8 : SW - 12) - 40, by);
     vis(l_sort_chip, js);
     lv_obj_set_y(l_az_btn, by);
     lv_obj_set_height(l_az_btn, 40);
@@ -2786,7 +2860,8 @@ static void model_show(void)
     if (m->kind == M_ROOT) root_refresh();
     if (m->kind == M_PLAYLISTS) { free(pls); pls = NULL; npl = lib ? pl_list(lib, app_playlist_dir(), &pls) : 0; }
     m->n = model_count(m);
-    vl.rh = lib_rows_big(m->kind) || (m->kind == M_JM_PAGE && jm_big_rows(m)) ? 64 : ROW_H;
+    vl.rh = lib_rows_big(m->kind) || (m->kind == M_JM_PAGE && jm_big_rows(m)) ? 64 : mb_row_h(m) ? mb_row_h(m) : ROW_H;
+    mb_header();
     top_refresh();
     vl_reset(&vl, m->n, m->scroll);
     if (jm_view(m->kind)) { lv_obj_add_flag(l_empty, LV_OBJ_FLAG_HIDDEN); jm_message(); return; }
@@ -2806,6 +2881,7 @@ static void set_root(int unused)
     (void)unused;
     depth = 0;
     sr_depth = 0;
+    mb_depth = 0;
     data_free();
     model_t *m = &stk[0];
     memset(m, 0, sizeof *m);
@@ -2829,9 +2905,10 @@ static void push(int kind, int arg, const char *title)
 static void pop(void)
 {
     if (!depth) return;
-    int back_to_search = sr_depth && depth == sr_depth;
+    int back_to_search = sr_depth && depth == sr_depth, back_from_mb = mb_depth && depth == mb_depth;
     depth--;
     model_show();
+    if (back_from_mb) { mb_depth = 0; go(mb_ret); return; }
     if (back_to_search) { sr_depth = 0; go(scr_search); }
 }
 
@@ -2941,6 +3018,7 @@ static int rgb_read(const char *f, uint16_t *out, int px)
 }
 
 #include "ui_nw.inc"
+#include "ui_mb.inc"
 #include "ui_jm.inc"
 static int logo_read(int st, uint16_t *out, int px)
 {
@@ -3355,11 +3433,12 @@ static void title_sheet(const rtitle_t *t, int k)
     rl_sel = *t;
     rl_sel_k = k;
     int liked = radio_is_liked(t->artist, t->title);
+    mb_sel_set(t->artist, "");
     gc_t it[3] = {{IC_PLAY, tr("La station"), S_L_PLAY, 0, radio_find(t->sid) < 0},
-                  {liked ? IC_RM : IC_ADD, liked ? tr("Retirer") : tr("Repérer"), liked ? S_L_DEL : S_L_ADD, 0, 0}};
+                  {liked ? IC_RM : IC_ADD, liked ? tr("Retirer") : tr("Repérer"), liked ? S_L_DEL : S_L_ADD, 0, 0}, mb_cell()};
     char sub[180];
     snprintf(sub, sizeof sub, "%s%s%s", t->artist, t->artist[0] ? " · " : "", t->station);
-    sheet_open(t->title, sub, it, 2);
+    sheet_open(t->title, sub, it, 3);
 }
 static void rl_click(vlist_t *v, int i)
 {
@@ -3682,6 +3761,8 @@ static void refresh_state(int full)
     }
     np_dl_refresh();
     np_fav_refresh();
+    np_mix_refresh();
+    np_mb_refresh();
     if (cur.radio) { if (newtrack) { q_refresh(0); vl_update(&vr, 1); } }
     else if (newtrack || q_shown != q_rev || vq.n != q_count()) { q_refresh(newtrack); q_shown = q_rev; if (newtrack) vl_update(&vr, 1); }
     radio_mode_ui();
@@ -3795,6 +3876,8 @@ static void act_cb(lv_event_t *e)
     if (id >= A_SRC0 && id < A_SRC0 + SA_N) {
         if (id == A_SRC0 + SA_OPEN) { src_refresh(); go(scr_src); }
         else if (id == A_SRC0 + SA_NPFAV) fav_open();
+        else if (id == A_SRC0 + SA_NPMIX) np_mix();
+        else if (id == A_SRC0 + SA_NPMB) np_mb();
         else src_act(id);
         return;
     }
@@ -3930,7 +4013,7 @@ static void gesture_cb(lv_event_t *e)
     else if (s == scr_tz || s == scr_man) go(scr_clk);
     else if (s == scr_bt) go(scr_set);
     else if (s == scr_wpw) go(scr_wf);
-    else if (s == scr_search) { if (sr_kb_on) sr_set_kb(0); else go(scr_home); }
+    else if (s == scr_search) { if (sr_kb_on) sr_set_kb(0); else go(sr_from_mb ? scr_lib : scr_home); }
     else if (s == scr_name) { cx_clear(); go(nm_ret); }
     else if (s == scr_edit) ed_done();
 }
@@ -4076,6 +4159,7 @@ static void build_lib(void)
     l_plus_btn = lv_obj_get_parent(pb);
     pb = ring_btn(scr_lib, SW - 12 - 104 - 8 - 48, 84, "···", f20, act_cb, (void *)(intptr_t)A_PL_MENU);
     l_menu_btn = lv_obj_get_parent(pb);
+    mb_build();
     lv_obj_add_flag(l_all_btn, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(l_plus_btn, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(l_menu_btn, LV_OBJ_FLAG_HIDDEN);
@@ -4132,6 +4216,14 @@ static void build_np(void)
     n_dl = tap(scr_np, 0, SB_H + 104, 52, 48, -1, 24, A_NP_DL);        /* sous le coeur ; remonte a sa place s'il n'y en a pas */
     n_dl_t = ico(n_dl, LV_SYMBOL_DOWNLOAD, S20, T_TX2, 0, 0, 52, 48);
     lv_obj_add_flag(n_dl, LV_OBJ_FLAG_HIDDEN);
+    n_mix = tap(scr_np, 0, SB_H + 156, 52, 48, -1, 24, A_SRC0 + SA_NPMIX);      /* titre Navidrome : la suite devient des titres proches */
+    lbt(n_mix, f16, T_TX2, 0, 15, 52, CENTER, "Mix");
+    lv_obj_add_flag(n_mix, LV_OBJ_FLAG_HIDDEN);
+    n_info = tap(scr_np, SW - 52, SB_H + 156, 52, 48, -1, 24, A_SRC0 + SA_NPMB);      /* « i » cercle : fiche de l'artiste */
+    fbox(n_info, 14, 12, 24, 24, F_TX2, LV_RADIUS_CIRCLE);
+    fbox(n_info, 16, 14, 20, 20, F_BG, LV_RADIUS_CIRCLE);
+    ico(n_info, "i", f13, T_TX2, 16, 14, 20, 20);
+    lv_obj_add_flag(n_info, LV_OBJ_FLAG_HIDDEN);
     n_fav = tap(scr_np, 0, SB_H + 52, 52, 48, -1, 24, A_SRC0 + SA_NPFAV);         /* ranger le titre dans une playlist (ui_fav.inc) */
     n_fav_bg = fbox(n_fav, 6, 4, 40, 40, F_ACC, LV_RADIUS_CIRCLE);
     heart(n_fav, 14, 12, T_TX2, &n_fav_ic);
@@ -4146,6 +4238,7 @@ static void build_np(void)
     lv_obj_add_flag(n_img, LV_OBJ_FLAG_HIDDEN);
     add_corners(scr_np, 56, cy, COVER_PX, COVER_PX, &cm_np, F_BG);
     n_title = lbl(scr_np, f24, T_TX, 12, 292, 336, CENTER);
+    tap(scr_np, 40, 320, 280, 34, -1, 12, A_SRC0 + SA_NPMB);     /* toucher l'artiste : sa fiche */
     n_sub = lbl(scr_np, f16, T_TX2, 12, 326, 336, CENTER);
     n_fmt = lv_label_create(scr_np);
     lv_obj_remove_style_all(n_fmt);
@@ -6063,6 +6156,7 @@ void ui_set_lib(lib_t *l)
     cx_clear();
     search_reset();
     lib = l;
+    xa_clear();
     if (sq[0]) sr_run(); else vl_reset(&vs, 0, 0);
     int t = tab;
     if (stk[depth].kind == M_PLAYLISTS || stk[depth].kind == M_PLAYLIST) {       /* une playlist ouverte reste ouverte (telechargement) */

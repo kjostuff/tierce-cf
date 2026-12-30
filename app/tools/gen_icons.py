@@ -189,6 +189,85 @@ def star(d):                             # radios les plus ecoutees
         pts.append((20 + r * math.cos(a), 21 - r * math.sin(a)))
     poly(d, pts, True, 2.4)
 
+# ---- liens des fiches d'artistes : traces SVG (remplissage « nonzero »), carte SD, autres artistes
+import os, re, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from brands import BRANDS
+def arc_pts(x0, y0, rx, ry, phi, fa, fs, x, y):
+    if not rx or not ry or (x0, y0) == (x, y): return [(x, y)]
+    ph = math.radians(phi); c, s = math.cos(ph), math.sin(ph); rx, ry = abs(rx), abs(ry)
+    dx, dy = (x0 - x) / 2, (y0 - y) / 2
+    a, b = c * dx + s * dy, -s * dx + c * dy
+    l = a * a / rx / rx + b * b / ry / ry
+    if l > 1: rx *= math.sqrt(l); ry *= math.sqrt(l)
+    k = max(0, (rx * rx * ry * ry - rx * rx * b * b - ry * ry * a * a) / (rx * rx * b * b + ry * ry * a * a))
+    k = math.sqrt(k) * (-1 if fa == fs else 1)
+    cx1, cy1 = k * rx * b / ry, -k * ry * a / rx
+    cx, cy = c * cx1 - s * cy1 + (x0 + x) / 2, s * cx1 + c * cy1 + (y0 + y) / 2
+    t0 = math.atan2((b - cy1) / ry, (a - cx1) / rx); t1 = math.atan2((-b - cy1) / ry, (-a - cx1) / rx)
+    dt = t1 - t0
+    if fs and dt < 0: dt += 2 * math.pi
+    if not fs and dt > 0: dt -= 2 * math.pi
+    return [(cx + rx * math.cos(t) * c - ry * math.sin(t) * s, cy + rx * math.cos(t) * s + ry * math.sin(t) * c)
+            for t in (t0 + dt * i / 24 for i in range(1, 25))]
+def svg_polys(d):
+    out, cur, x, y, cmd, last, i = [], [], 0.0, 0.0, "", None, 0
+    tok = []
+    for m in re.finditer(r"([MmLlHhVvCcSsQqTtAaZz])([^MmLlHhVvCcSsQqTtAaZz]*)", d):
+        c, a = m.group(1), m.group(2)
+        if c in "Aa":                                        # les deux drapeaux peuvent etre colles au nombre suivant
+            v, rest = [], a
+            pat = [r"[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?"] * 3 + [r"[01]"] * 2 + [r"[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?"] * 2
+            while rest.strip(" ,\n"):
+                for q in pat:
+                    rest = rest.lstrip(" ,\n"); g = re.match(q, rest); v.append(float(g.group())); rest = rest[g.end():]
+        else: v = [float(q) for q in re.findall(r"[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?", a)]
+        tok.append((c, v))
+    n = {"M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "S": 4, "Q": 4, "T": 2, "A": 7}
+    for c, v in tok:
+        C, rel = c.upper(), c.islower()
+        if C == "Z":
+            if cur: out.append(cur); x, y = cur[0]; cur = []
+            last = None; continue
+        for j in range(0, len(v), n[C]):
+            a = v[j:j + n[C]]; ox, oy = (x, y) if rel else (0, 0)
+            if not cur and C != "M": cur = [(x, y)]
+            if C == "M" and j == 0:
+                if cur: out.append(cur)
+                x, y = ox + a[0], oy + a[1]; cur = [(x, y)]; last = None; continue
+            if C in "ML": x, y = ox + a[0], oy + a[1]; cur.append((x, y)); last = None
+            elif C == "H": x = ox + a[0]; cur.append((x, y)); last = None
+            elif C == "V": y = oy + a[0]; cur.append((x, y)); last = None
+            elif C == "A": cur += arc_pts(x, y, *a[:5], ox + a[5], oy + a[6]); x, y = ox + a[5], oy + a[6]; last = None
+            else:
+                q = [(ox + a[k], oy + a[k + 1]) for k in range(0, len(a), 2)]
+                quad = C in "QT"
+                if C in "ST": q.insert(0, (2 * x - last[1][0], 2 * y - last[1][1]) if last and last[0] == quad else (x, y))
+                pt = [(x, y)] + q
+                for k in range(1, 17):
+                    t = k / 16; w = pt
+                    while len(w) > 1: w = [((1 - t) * p[0] + t * r[0], (1 - t) * p[1] + t * r[1]) for p, r in zip(w, w[1:])]
+                    cur.append(w[0])
+                last = (quad, q[-2]); x, y = q[-1]
+    if cur: out.append(cur)
+    return out
+def brand(name, k=8):                                       # somme des enroulements (regle « nonzero »), 24*k px puis reduction
+    n = 24 * k
+    pos = [0] * (n * n)
+    for p in svg_polys(BRANDS[name]):
+        area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(p, p[1:] + p[:1]))
+        im = Image.new("1", (n, n)); ImageDraw.Draw(im).polygon([(x * k, y * k) for x, y in p], fill=1)
+        for i, v in enumerate(im.getdata()):
+            if v: pos[i] += 1 if area > 0 else -1
+    im = Image.new("L", (n, n)); im.putdata([255 if v else 0 for v in pos])
+    return im
+def sdcard(d):
+    poly(d, [(11, 7), (24, 7), (30, 13), (30, 33), (11, 33)], True, 3.0)
+    for x in (16, 20.5, 25): line(d, [(x, 12.5), (x, 17)], 2.4)
+def others(d):
+    circ(d, 15, 14, 5, 3.0); d.arc(P(5, 23, 25, 43), 180, 360, fill=255, width=int(3 * S))
+    d.arc(P(21, 9, 31, 19), -100, 100, fill=255, width=int(3 * S)); d.arc(P(17, 23, 36, 43), 270, 360, fill=255, width=int(3 * S))
+
 ICONS = [("R_JAM", globe), ("R_AU", wave), ("R_NET", network), ("R_ART", artist), ("R_ALB", album), ("R_GEN", genre), ("R_TIT", titre),
          ("R_PL", playlist), ("R_NEW", added), ("R_HIST", played), ("R_DIR", folder), ("R_NAVI", home_server), ("RL_TOP", star)]
 SN = 30                                                  # titres des Reglages : plus petites, traits un peu epaissis
@@ -220,6 +299,18 @@ for row, (prefix, n, icons, thick, comment) in enumerate((
         tile.paste(col, (0, 0), im)
         sheet.paste(tile.resize((n * 3, n * 3), Image.NEAREST), (8 + i * 48 * 3, 12 + row * 48 * 3))
     out.append("};")
+BN = 24                                                  # liens des fiches d'artistes, dans l'ordre des BI_* de mb.h
+BICONS = [("BI_SITE", globe)] + [("BI_" + n.upper(), n) for n in BRANDS] + [("BI_CARD", sdcard), ("BI_OTHERS", others), ("BI_NAVI", home_server), ("BI_WAVE", wave)]
+out += [f"#define BICON_PX {BN}", f"#define BICON_N {len(BICONS)}", "static const uint8_t BICON_DATA[BICON_N][BICON_PX * BICON_PX] = {"]
+bsheet = Image.new("L", (len(BICONS) * 80, 80))
+for i, (name, fn) in enumerate(BICONS):
+    if isinstance(fn, str): im = brand(fn)
+    else: im = new(); fn(ImageDraw.Draw(im)); im = im.filter(ImageFilter.MaxFilter(5)).crop((40, 40, 280, 280))
+    im = im.resize((BN, BN), Image.LANCZOS); b = im.tobytes()
+    bsheet.paste(im.resize((72, 72), Image.NEAREST), (i * 80 + 4, 4))
+    out.append("  { /* %s */ " % name + ",".join(str(v) for v in b) + " },")
+out.append("};")
+bsheet.save("snaps/icones_liens.png")
 out.append("#endif")
 open("icons.h", "w").write("\n".join(out) + "\n")
 sheet.save("snaps/icones_biblio.png")

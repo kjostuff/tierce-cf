@@ -372,7 +372,8 @@ static int parse_nv(int kind, int offset, const char *doc, jitem_t **items, int 
         tlist_t l = {malloc(sizeof(tstr_t) * NV_TRACKS_MAX), malloc(sizeof(otrack_t) * NV_TRACKS_MAX), 0};
         if (!l.s || !l.v) { free(l.s); free(l.v); return -1; }
         const char *arr = kind == JQ_NV_ALBUM ? nv_arr(resp, "album", "song") : kind == JQ_NV_PLAYLIST ? nv_arr(resp, "playlist", "entry")
-                        : kind == JQ_NV_STARRED ? nv_arr(resp, "starred2", "song") : nv_arr(resp, "searchResult3", "song");
+                        : kind == JQ_NV_STARRED ? nv_arr(resp, "starred2", "song") : kind == JQ_NV_MIX ? nv_arr(resp, "similarSongs2", "song")
+                        : nv_arr(resp, "searchResult3", "song");
         for (const char *o = arr ? js_first(arr) : NULL; o; o = js_next(o)) { add_track_nv(&l, o); got++; }
         if (kind == JQ_NV_SEARCH && !offset) {
             jitem_t *v = calloc(JM_SEARCH_ART + JM_SEARCH_ALB, sizeof *v);
@@ -419,6 +420,11 @@ static void make_url_nv(int kind, const char *tag, int offset, char *u, size_t n
     case JQ_NV_PLAYLIST: method = "getPlaylist"; break;
     case JQ_NV_STARRED: method = "getStarred2"; break;
     case JQ_NV_GENRES: method = "getGenres"; break;
+    case JQ_NV_MIX:
+        if (!nv_id_ok(tag)) return;
+        method = "getSimilarSongs2";          /* la meme demande que le lecteur web de Navidrome */
+        snprintf(p, sizeof p, "id=%s&count=%d", tag, NV_MIX_N);
+        break;
     case JQ_NV_GENRE:
         nv_encode(q, sizeof q, tag);
         snprintf(p, sizeof p, "type=byGenre&genre=%s&size=%d&offset=%d", q, NV_ALB_BATCH, offset);
@@ -540,15 +546,6 @@ const char *jm_sort_name(int kind, int i)
     const char *const *t;
     int n = sort_tab(kind, &t);
     return i >= 0 && i < n ? tr(t[i]) : "";
-}
-const char *jm_sort_short(int kind, int i)
-{
-    static const char *const S1[] = {N_("Semaine"), N_("Mois"), N_("Toujours"), N_("Récents")}, *const S2[] = {N_("Pertinence"), N_("Populaires"), N_("Récents")},
-                             *const S3[] = {N_("Semaine"), N_("Mois"), N_("Toujours")};
-    const char *const *t;
-    int n = sort_tab(kind, &t);
-    if (i < 0 || i >= n) return "";
-    return t == SORT_JM_TRK ? S1[i] : t == SORT_SEARCH ? S2[i] : S3[i];
 }
 int jm_sort_get(int kind)
 {
@@ -810,6 +807,13 @@ void jm_cancel(void)
     pthread_mutex_unlock(&mx);
     for (int i = 0; i < NPAGES; i++) if (pages[i].more == 2) pages[i].more = 1;
 }
+int jm_busy(void)
+{
+    pthread_mutex_lock(&mx);
+    int r = job_pending || job_active || done_ready;
+    pthread_mutex_unlock(&mx);
+    return r;
+}
 void jm_forget(int kind)
 {
     jm_cancel();
@@ -918,6 +922,7 @@ static int allowed_image(const char *u)               /* seules les images servi
     const char *h = u + 8;
     size_t n = strcspn(h, "/?#:");
     if (n >= 12 && !strncmp(h + n - 12, ".jamendo.com", 12)) return 1;
+    if (n == 19 && !strncmp(h, "coverartarchive.org", 19)) return 1;           /* fiches d'artistes (mb.c) */
     size_t l = strlen(u);                                  /* Audius : pochettes servies par des serveurs de contenu variables */
     return l > 12 && !strncmp(u + l - 12, "/150x150.jpg", 12) ? 1 : l > 12 && !strncmp(u + l - 12, "/480x480.jpg", 12);
 }
@@ -1002,8 +1007,13 @@ static void *img_worker(void *arg)
             else snprintf(small, sizeof small, "%s", url);
             th_name(url, name, sizeof name);
             if (nfiles >= TH_FILES_MAX) { prune(); nfiles = 0; }
-            uint16_t *px = fetch_image(small, TH_PX);
-            save(name, px, px ? (size_t)TH_PX * TH_PX * 2 : 0);          /* fichier vide : image absente */
+            char *mid = strstr(small, "#mid");                               /* vignette d'en-tete : meme file, autre taille */
+            int side = mid ? MID_PX : TH_PX;
+            if (mid) *mid = 0;
+            uint16_t *px = fetch_image(small, side);
+            static const uint16_t none;
+            int never = !px && web_last_status() == 404;                 /* deux octets : il n'y en a pas, ne plus demander */
+            save(name, px ? px : &none, px ? (size_t)side * side * 2 : never ? 2 : 0);      /* fichier vide : a retenter */
             nfiles++;
             free(px);
             pthread_mutex_lock(&mx);
@@ -1012,17 +1022,17 @@ static void *img_worker(void *arg)
     }
     return NULL;
 }
-int jm_thumb(const char *url, uint16_t *dst)
+int jm_thumb(const char *url, uint16_t *dst)          /* « #mid » en fin d'adresse : MID_PX de cote */
 {
     if (!allowed_image(url) || strlen(url) >= sizeof iq[0]) return -1;
     char name[80];
     th_name(url, name, sizeof name);
     FILE *f = fopen(name, "rb");
     if (f) {
-        size_t n = (size_t)TH_PX * TH_PX;
+        size_t n = strstr(url, "#mid") ? (size_t)MID_PX * MID_PX : (size_t)TH_PX * TH_PX;
         int ok = fread(dst, 2, n, f) == n;
         struct stat st;
-        int old = !ok && !fstat(fileno(f), &st) && time(NULL) - st.st_mtime >= IMG_RETRY_S;
+        int old = !ok && !fstat(fileno(f), &st) && !st.st_size && time(NULL) - st.st_mtime >= IMG_RETRY_S;
         fclose(f);
         if (!old) return ok ? 1 : -1;
         unlink(name);                                  /* le reseau a pu revenir : on redemande */

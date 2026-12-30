@@ -65,12 +65,14 @@ From the project's own logs, 6 to 11 December 2026:
 - Fast indexing of the SD card: artists, albums, genres, years, folders
 - Queue, `.m3u` / `.m3u8` playlists, favourites, history, sleep timer, resume on boot
 - Unified search across your library, radios and online catalogues
+- **Complete albums**: when only a few tracks of an album are on the card, the rest of the track list is shown below them. Tracks found on your Navidrome server play in the same queue; the others can be searched on Jamendo and Audius
 
 ### Online
 - **Internet radio**: Radio Paradise (FLAC), Radio France, KEXP, NTS, and the worldwide [Radio Browser](https://www.radio-browser.info/) directory
 - **[Navidrome](https://www.navidrome.org/) / Subsonic** server: browse (artists, albums, genres), stream, download, playlists
 - **[Jamendo](https://www.jamendo.com/)**: stream and download (where the artist allows it), with your own free API key
 - **[Audius](https://audius.co/)**: streaming
+- **Artist pages** from [MusicBrainz](https://musicbrainz.org/): genres, a short Wikipedia text in your language, official links as QR codes, and the discography, with your own albums first
 - **DLNA** servers on your Wi-Fi *(only tested against a simulated server so far)*
 - **WireGuard** to reach your Navidrome server from any Wi-Fi: your own profile on the SD card, one switch in the Wi-Fi screen
 
@@ -101,6 +103,7 @@ Please read these before flashing.
 - Wired remote: volume + and − do not work (disabled in the stock kernel).
 - Bluetooth: aptX HD and aptX Low Latency are not available (the stock Bluetooth stack cannot send them). The codec menu has been verified with two headsets.
 - Wi-Fi: 2.4 GHz only; no WPA3, no hidden networks, no channels 12 or 13.
+- Artist pages and complete albums need Wi-Fi. The first opening of a page often takes 5 to 20 seconds, because MusicBrainz limits requests; it is then kept on the device for 30 days. Albums opened from a genre are not completed.
 - WireGuard is **not a system-wide VPN** (the stock kernel cannot do that): only the connection to your Navidrome server goes through the tunnel; radios and everything else go out directly. IPv4, one peer. Tested with one server (wg-easy).
 - Not verified yet: Bluetooth with a car, headset reconnection after deep sleep, DLNA with a real server, native DSD with real-world files (test signals only).
 - The boot fallbacks (holding **Previous**, `hiby_stock` file, three crashes) are tested with a simulation script, not on a real boot.
@@ -219,7 +222,7 @@ The app is a single static MIPS32 binary (LVGL 9.2, tinyalsa, FFmpeg, Mbed TLS).
 
 - **[FW-tool](https://github.com/snoopy112/FW-tool) by snoopy112**: it is how this project started. We used it to unpack the R3 firmware and understand how it is put together, and the build script uses the same filesystem parameters. FW-tool is not included in this repository.
 - The Head-Fi community, where the recovery key combination was reported.
-- The authors of [LVGL](https://lvgl.io/), [FFmpeg](https://ffmpeg.org/), [Mbed TLS](https://github.com/Mbed-TLS/mbedtls), [tinyalsa](https://github.com/tinyalsa/tinyalsa), [dr_libs](https://github.com/mackron/dr_libs), [stb](https://github.com/nothings/stb) and [TJpgDec](http://elm-chan.org/fsw/tjpgd/), and the people behind [Radio Browser](https://www.radio-browser.info/).
+- The authors of [LVGL](https://lvgl.io/), [FFmpeg](https://ffmpeg.org/), [Mbed TLS](https://github.com/Mbed-TLS/mbedtls), [tinyalsa](https://github.com/tinyalsa/tinyalsa), [dr_libs](https://github.com/mackron/dr_libs), [stb](https://github.com/nothings/stb) and [TJpgDec](http://elm-chan.org/fsw/tjpgd/), and the people behind [Radio Browser](https://www.radio-browser.info/), [MusicBrainz](https://musicbrainz.org/), the [Cover Art Archive](https://coverartarchive.org/), Wikidata and Wikipedia.
 
 ## License
 

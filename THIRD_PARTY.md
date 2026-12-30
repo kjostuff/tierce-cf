@@ -10,6 +10,7 @@
 | [tinyalsa](https://github.com/tinyalsa/tinyalsa) | 2.0.0 | audio output | BSD 3-Clause | `third_party/tinyalsa` |
 | [dr_libs](https://github.com/mackron/dr_libs) | single headers | FLAC, MP3, WAV | public domain or MIT-0 | `third_party/dr_libs` |
 | [stb_image](https://github.com/nothings/stb) | single header | images | public domain or MIT | `third_party/stb` |
+| [Simple Icons](https://simpleicons.org/) | 13.21.0 | link icons on artist pages | CC0 1.0 (the logos remain trademarks of their owners) | `app/tools/brands.py`, `app/icons.h` |
 | [TJpgDec](http://elm-chan.org/fsw/tjpgd/) | bundled copy | JPEG covers | BSD-style, see file header | `app/tjpgd` |
 
 The binary is statically linked, including glibc (LGPL). The complete source and build scripts are provided here,

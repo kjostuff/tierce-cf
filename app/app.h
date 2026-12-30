@@ -9,10 +9,11 @@
 #define INDEX_FILE DATA_DIR "/index.bin"
 #define COVER_DIR  DATA_DIR "/cov"
 #define THUMB_DIR  DATA_DIR "/th"
+#define MID_PX     112                   /* pochette d'en-tete d'une fiche d'album */
 #define TH_PX      52                    /* miniature de liste : 52x52 RGB565 (5,4 Ko), reduite a 40 a l'affichage si besoin */
 #define MAX_THUMBS 400
 /* numero de version de hibyui : MAJEUR.MINEUR.CORRECTIF ; mineur = lot de fonctions, correctif = retouches. Voir SYNTHESE.md */
-#define HIBYUI_VERSION "3.9.0"
+#define HIBYUI_VERSION "3.10.0"
 #define COVER_PX   248                   /* pochette en cache : 248x248 RGB565 (123 Ko) */
 
 void L(const char *fmt, ...) __attribute__((format(printf, 1, 2)));

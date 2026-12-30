@@ -24,6 +24,7 @@
 #include "stream.h"
 #include "web.h"
 #include "jamendo.h"
+#include "mb.h"
 #include "subsonic.h"
 #include "splash.h"
 #include "themes.h"
@@ -386,12 +387,13 @@ void app_set_dldir(const char *rel)
     L("reglage : dossier de telechargement Jamendo = %s", opt_dldir);
 }
 long app_cover_bytes(void) { return dir_bytes(COVER_DIR); }          /* ce que limite le reglage « Cache des pochettes » */
-long app_cache_bytes(void) { return dir_bytes(COVER_DIR) + dir_bytes(THUMB_DIR) + dir_bytes(DATA_DIR "/radio"); }
+long app_cache_bytes(void) { return dir_bytes(COVER_DIR) + dir_bytes(THUMB_DIR) + dir_bytes(DATA_DIR "/radio") + dir_bytes(DATA_DIR "/mb"); }
 void app_cache_clear(void)
 {
     cover_clear();
     radio_logo_clear();
     jm_img_clear();
+    mb_cache_clear();
     L("cache d'images vide");
 }
 /* langue : les vues sont construites avec leurs textes, on enregistre et le programme se relance lui-meme */

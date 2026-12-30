@@ -124,8 +124,6 @@ Radio · %s%s%s%s|Radio · %s%s%s%s|Radio · %s%s%s%s|Radio · %s%s%s%s|Radio ·
 Artiste · %s|Artist · %s|Interpret · %s|Artista · %s|Artista · %s|Artiest · %s|艺术家 · %s|アーティスト · %s
 Album · %s · %s|Album · %s · %s|Album · %s · %s|Álbum · %s · %s|Album · %s · %s|Album · %s · %s|专辑 · %s · %s|アルバム · %s · %s
 Titre · %s · %s|Song · %s · %s|Titel · %s · %s|Canción · %s · %s|Brano · %s · %s|Nummer · %s · %s|歌曲 · %s · %s|曲 · %s · %s
-Trier par : %s|Sort by: %s|Sortieren: %s|Ordenar: %s|Ordina per: %s|Sorteer op: %s|排序：%s|並べ替え：%s
-Toucher pour changer|Tap to change|Zum Ändern tippen|Toca para cambiar|Tocca per cambiare|Tik om te wijzigen|点按更改|タップで変更
 Chargement…|Loading…|Lädt…|Cargando…|Caricamento…|Laden…|加载中…|読み込み中…
 Voir plus|Show more|Mehr anzeigen|Ver más|Mostra altro|Meer tonen|查看更多|もっと見る
 Recherche Audius|Search Audius|Audius durchsuchen|Buscar en Audius|Cerca su Audius|Zoek in Audius|搜索 Audius|Audiusを検索
@@ -539,7 +537,6 @@ Navidrome à configurer\n(Réglages › Sources en ligne)|Set up Navidrome\n(Set
 Cette playlist est vide|This playlist is empty|Diese Playlist ist leer|Esta lista está vacía|Questa playlist è vuota|Deze lijst is leeg|此列表为空|このリストは空です
 Rien à afficher|Nothing to show|Nichts anzuzeigen|Nada que mostrar|Niente da mostrare|Niets te tonen|没有内容|表示する項目なし
 Trier par|Sort by|Sortieren nach|Ordenar por|Ordina per|Sorteren op|排序方式|並べ替え
-Tri : %s|Sort: %s|Sortierung: %s|Orden: %s|Ordine: %s|Volgorde: %s|排序：%s|順序：%s
 Aucun titre téléchargeable ici|Nothing downloadable here|Hier nichts zum Laden|Aquí no hay nada descargable|Niente da scaricare qui|Hier valt niets te downloaden|这里没有可下载的歌曲|ダウンロード可能な曲がありません
 L'artiste n'autorise pas le téléchargement|The artist does not allow downloads|Der Interpret erlaubt keinen Download|El artista no permite la descarga|L'artista non consente il download|De artiest staat downloaden niet toe|艺术家不允许下载|アーティストが保存を許可していません
 Déjà sur la carte|Already on the card|Schon auf der Karte|Ya está en la tarjeta|Già sulla scheda|Staat al op de kaart|卡上已有|カードにあります
@@ -661,9 +658,6 @@ Ce mois|This month|Diesen Monat|Este mes|Questo mese|Deze maand|本月|今月
 Depuis toujours|All time|Gesamtzeit|Desde siempre|Di sempre|Altijd|全部时间|全期間
 Plus récents|Newest|Neueste|Más recientes|Più recenti|Nieuwste|最新|新しい順
 Pertinence|Relevance|Relevanz|Relevancia|Pertinenza|Relevantie|相关度|関連度
-Semaine|Week|Woche|Semana|Settimana|Week|周|週間
-Toujours|All time|Immer|Siempre|Sempre|Altijd|总榜|全期間
-Récents|Recent|Neu|Recientes|Recenti|Recent|最新|新着
 Navidrome non configure|Navidrome not configured|Navidrome nicht eingerichtet|Navidrome sin configurar|Navidrome non configurato|Navidrome niet ingesteld|Navidrome 未配置|Navidrome未設定
 refuse par le serveur|refused by the server|vom Server abgelehnt|rechazado por el servidor|rifiutato dal server|geweigerd door de server|服务器拒绝|サーバーが拒否
 serveur injoignable|server unreachable|Server nicht erreichbar|servidor inaccesible|server irraggiungibile|server onbereikbaar|无法访问服务器|サーバーに接続不可
@@ -774,3 +768,18 @@ Activé pour Navidrome|On, for Navidrome|An, für Navidrome|Activado para Navidr
 Le serveur VPN ne répond pas|The VPN server does not answer|Der VPN-Server antwortet nicht|El servidor VPN no responde|Il server VPN non risponde|De VPN-server antwoordt niet|VPN 服务器无响应|VPN サーバーが応答しません
 Le serveur VPN refuse la clé|The VPN server rejects the key|Der VPN-Server lehnt den Schlüssel ab|El servidor VPN rechaza la clave|Il server VPN rifiuta la chiave|De VPN-server weigert de sleutel|VPN 服务器拒绝密钥|VPN サーバーが鍵を拒否しました
 VPN joint, Navidrome muet|VPN up, Navidrome silent|VPN steht, Navidrome stumm|VPN activa, Navidrome mudo|VPN attiva, Navidrome muto|VPN actief, Navidrome stil|VPN 已连接，Navidrome 无响应|VPN 接続済み、Navidrome 応答なし
+Mix : %d titre à suivre|Mix: %d song to follow|Mix: %d Titel folgt|Mix: %d canción a continuación|Mix: %d brano in coda|Mix: %d nummer volgt|Mix：接下来 %d 首|Mix：続けて%d曲
+Mix : %d titres à suivre|Mix: %d songs to follow|Mix: %d Titel folgen|Mix: %d canciones a continuación|Mix: %d brani in coda|Mix: %d nummers volgen|Mix：接下来 %d 首|Mix：続けて%d曲
+Aucun titre proche trouvé|No similar songs found|Keine ähnlichen Titel gefunden|No hay canciones parecidas|Nessun brano simile|Geen vergelijkbare nummers|没有找到相似歌曲|似ている曲が見つかりません
+Site officiel|Official site|Offizielle Website|Sitio oficial|Sito ufficiale|Officiële site|官方网站|公式サイト
+En concert|Live|Live|En directo|Dal vivo|Live|现场|ライブ
+Compilation|Compilation|Compilation|Recopilatorio|Raccolta|Compilatie|合辑|コンピレーション
+Bande originale|Soundtrack|Soundtrack|Banda sonora|Colonna sonora|Soundtrack|原声带|サウンドトラック
+Démo|Demo|Demo|Maqueta|Demo|Demo|小样|デモ
+Artiste inconnu|Unknown artist|Unbekannter Interpret|Artista desconocido|Artista sconosciuto|Onbekende artiest|未知艺术家|不明なアーティスト
+Fiche artiste|Artist info|Künstlerinfo|Ficha del artista|Scheda artista|Artiestinfo|艺术家资料|アーティスト情報
+Autres artistes|Other artists|Andere Interpreten|Otros artistas|Altri artisti|Andere artiesten|其他艺术家|他のアーティスト
+Quel artiste ?|Which artist?|Welcher Interpret?|¿Qué artista?|Quale artista?|Welke artiest?|哪位艺术家？|どのアーティスト？
+MusicBrainz est débordé\nToucher pour réessayer|MusicBrainz is busy\nTap to retry|MusicBrainz ist überlastet\nZum Wiederholen tippen|MusicBrainz está saturado\nToca para reintentar|MusicBrainz è sovraccarico\nTocca per riprovare|MusicBrainz is overbelast\nTik om opnieuw te proberen|MusicBrainz 繁忙\n点按重试|MusicBrainz が混雑しています\nタップして再試行
+Artiste absent de MusicBrainz|Artist not in MusicBrainz|Interpret nicht in MusicBrainz|Artista ausente en MusicBrainz|Artista assente da MusicBrainz|Artiest niet in MusicBrainz|MusicBrainz 中没有该艺术家|MusicBrainz に登録がありません
+Lien trop long|Link too long|Link zu lang|Enlace demasiado largo|Link troppo lungo|Link te lang|链接过长|リンクが長すぎます
