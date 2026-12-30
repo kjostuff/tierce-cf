@@ -21,6 +21,7 @@
 #include "listen.h"
 #include "browse.h"
 #include "subsonic.h"
+#include "nvlist.h"
 #include "reach.h"
 #include "i18n.h"
 #include "wg.h"
@@ -531,6 +532,7 @@ static void corners_recolor(void)
     }
     for (int i = 0; i < nsec_ic; i++) lv_obj_set_style_image_recolor(sec_ic[i], lv_color_hex(t->on_accent), 0);
     for (int i = 0; i < nacc_ic; i++) lv_obj_set_style_image_recolor(acc_ic[i], lv_color_hex(t->accent), 0);
+    if (sb_wf) sb_clock_refresh();
     if (rad_bar) {
         lv_obj_set_style_border_color(rad_bar, lv_color_hex(t->accent), 0);
         lv_obj_set_style_image_recolor(rad_globe, lv_color_hex(t->accent), 0);
@@ -4207,7 +4209,9 @@ static void build_sbar(void)
     lv_obj_add_flag(bg, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(bg, topdrag_cb, LV_EVENT_ALL, NULL);                 /* glisser vers le bas depuis la barre du haut : vue de lecture */
     sb_clk = lbl(bg, f13, T_TX2, 10, 5, 70, LEFT);
-    sb_wf = ico(bg, LV_SYMBOL_WIFI, S14, T_TX2, SW - 90, 4, 20, 20);
+    sb_wf = lv_image_create(bg);
+    lv_obj_set_pos(sb_wf, SW - 90, 4);
+    lv_obj_set_style_image_recolor_opa(sb_wf, LV_OPA_COVER, 0);
     lv_obj_add_flag(sb_wf, LV_OBJ_FLAG_HIDDEN);
     sb_bt = ico(bg, LV_SYMBOL_BLUETOOTH, S14, T_ACC, SW - 112, 4, 20, 20);
     lv_obj_add_flag(sb_bt, LV_OBJ_FLAG_HIDDEN);
@@ -4802,6 +4806,37 @@ static void clk_fmt(char *b, size_t n)
     localtime_r(&t, &tm);
     snprintf(b, n, "%02d:%02d", tm.tm_hour, tm.tm_min);
 }
+/* eventail de la barre du haut : un point et trois arcs, allumes comme les 4 barres des Reglages ; le reste en filigrane */
+#define FAN_PX 20
+static const lv_image_dsc_t *fan_dsc(int bars)
+{
+    static uint8_t px[5][FAN_PX * FAN_PX];
+    static lv_image_dsc_t d[5];
+    if (d[bars].data) return &d[bars];
+    for (int y = 0; y < FAN_PX; y++)
+        for (int x = 0; x < FAN_PX; x++) {
+            int sum = 0;
+            for (int s = 0; s < 16; s++) {                        /* 4 x 4 points par pixel */
+                float dx = x + (s % 4) * 0.25f + 0.125f - 10.0f, dy = 16.0f - (y + (s / 4) * 0.25f + 0.125f), r = sqrtf(dx * dx + dy * dy);
+                int ring = r <= 2.0f ? 0 : dy < fabsf(dx) * 0.95f ? -1 : r >= 4.3f && r <= 6.2f ? 1 : r >= 8.2f && r <= 10.1f ? 2 : r >= 12.1f && r <= 14.0f ? 3 : -1;
+                if (ring >= 0) sum += ring < bars ? 255 : 72;
+            }
+            px[bars][y * FAN_PX + x] = (uint8_t)(sum / 16);
+        }
+    d[bars].header.magic = LV_IMAGE_HEADER_MAGIC;
+    d[bars].header.cf = LV_COLOR_FORMAT_A8;
+    d[bars].header.w = FAN_PX; d[bars].header.h = FAN_PX; d[bars].header.stride = FAN_PX;
+    d[bars].data_size = sizeof px[bars];
+    d[bars].data = px[bars];
+    return &d[bars];
+}
+static void sb_wifi_show(int bars, int busy)
+{
+    const lv_image_dsc_t *d = fan_dsc(bars);
+    if (lv_image_get_src(sb_wf) != d) lv_image_set_src(sb_wf, d);
+    lv_color_t c = lv_color_hex(busy ? theme_cur()->accent : theme_cur()->text2);
+    if (!lv_color_eq(lv_obj_get_style_image_recolor(sb_wf, 0), c)) lv_obj_set_style_image_recolor(sb_wf, c, 0);
+}
 static void sb_clock_refresh(void)
 {
     char b[16];
@@ -4809,7 +4844,7 @@ static void sb_clock_refresh(void)
     set_txt(sb_clk, b);
     const wstat_t *w = net_wifi();
     if (w->state == WF_ON || w->state == WF_CONN) lv_obj_clear_flag(sb_wf, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(sb_wf, LV_OBJ_FLAG_HIDDEN);
-    theme_text(sb_wf, w->state == WF_ON ? T_TX2 : T_ACC);
+    sb_wifi_show(w->state == WF_ON ? sig_bars(w->rssi) : 0, w->state != WF_ON);
 }
 /* ---- Wi-Fi : liste */
 static void wf_rows(void)

@@ -89,6 +89,17 @@ void nv_reload(void)
     memset(&acc, 0, sizeof acc);
     pthread_mutex_unlock(&amx);
 }
+uint32_t nv_account(void)
+{
+    uint32_t h = 2166136261u;
+    pthread_mutex_lock(&amx);
+    acc_load();
+    for (const char *p = acc.url; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
+    h = (h ^ '\n') * 16777619u;
+    for (const char *p = acc.user; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
+    pthread_mutex_unlock(&amx);
+    return h;
+}
 int nv_configured(void)
 {
     pthread_mutex_lock(&amx);

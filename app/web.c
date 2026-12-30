@@ -146,7 +146,7 @@ static int tcp_connect(const char *host, const char *port, webcancel_t *c)
     struct addrinfo h = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM}, *ai = NULL;
     int e = getaddrinfo(host, port, &h, &ai);
     if (e) { L("web : %s introuvable (%s)", host, gai_strerror(e)); return -1; }
-    int fd = -1;
+    int fd = -1, wait = c && c->io_s ? c->io_s : io_s(host);
     for (struct addrinfo *p = ai; p && !(c && c->stop); p = p->ai_next) {
         fd = socket(p->ai_family, p->ai_socktype | SOCK_CLOEXEC, p->ai_protocol);
         if (fd < 0) continue;
@@ -157,10 +157,10 @@ static int tcp_connect(const char *host, const char *port, webcancel_t *c)
         if (!err) {
             struct pollfd pf = {fd, POLLOUT, 0};
             socklen_t sl = sizeof err;
-            if (poll(&pf, 1, io_s(host) * 1000) != 1 || getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &sl)) err = ETIMEDOUT;
+            if (poll(&pf, 1, wait * 1000) != 1 || getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &sl)) err = ETIMEDOUT;
         }
         if (!err) {
-            struct timeval tv = {io_s(host), 0};
+            struct timeval tv = {wait, 0};
             fcntl(fd, F_SETFL, fl);
             setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
             setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);

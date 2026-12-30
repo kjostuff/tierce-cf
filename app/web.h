@@ -14,7 +14,7 @@ typedef struct {
 } webresp_t;
 
 /* annulation depuis un autre fil : web_abort() ferme la connexion en cours d'un jeton, les appels bloquants echouent */
-typedef struct { volatile int stop; int fd; } webcancel_t;
+typedef struct { volatile int stop; int fd, io_s; } webcancel_t;      /* io_s : attente en secondes, hors tunnel (0 : ordinaire) */
 void   web_cancel_init(webcancel_t *c);
 void   web_abort(webcancel_t *c);
 

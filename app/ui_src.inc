@@ -65,6 +65,7 @@ static const char *src_commit(int mode, const char *text)
         jm_key_reload();
     }
     nv_reload();
+    if (mode == NM_NVURL || mode == NM_NVUSER) nvl_clear();      /* autre serveur ou autre compte : ses listes ne valent plus */
     src_changed();
     if (mode != NM_JMKEY && nv_configured()) nv_test_start();
     return NULL;

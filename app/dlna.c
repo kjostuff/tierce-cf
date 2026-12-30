@@ -140,7 +140,7 @@ static int nsrv;
 static srv_t pend_srv[DL_MAXSRV];                      /* mx */
 static int pend_n, pend_ready;
 static int want_scan, scanning;
-static webcancel_t cancel = {0, -1};
+static webcancel_t cancel = {0, -1, 0};
 
 static int ssdp_collect(char loc[][200], int max)
 {

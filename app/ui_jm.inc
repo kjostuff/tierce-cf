@@ -75,7 +75,7 @@ static void jm_push(int kind, int jkind, uint32_t id, const char *tag, const cha
     m->kind = kind; m->arg = jkind; m->jid = id;
     snprintf(m->jtag, sizeof m->jtag, "%s", tag);
     snprintf(m->title, sizeof m->title, "%s", title);
-    if (kind == M_JM_PAGE) jm_page(jkind, id, tag);          /* lance la demande */
+    if (kind == M_JM_PAGE) { jm_touch(jkind, id, tag); jm_page(jkind, id, tag); }          /* lance la demande */
     model_show();
 }
 static int jm_count(const model_t *m)
@@ -116,6 +116,7 @@ static void jm_sub(const model_t *m, char *o, size_t n)
     else if (jq_is_playlists(m->arg)) snprintf(o, n, "%s", trc(p->n, "%d playlist", "%d playlists"));
     else if (m->arg == JQ_NV_GENRES) snprintf(o, n, tr("%d genres"), p->n);
     else snprintf(o, n, "%s", trc(p->n, "%d album", "%d albums"));
+    if (p->stale == 2) { size_t l = strlen(o); snprintf(o + l, n - l, "  " LV_SYMBOL_WARNING); }      /* derniere liste connue : le serveur ne repond pas */
 }
 /* message au milieu de la liste : attente (trois points) ou explication */
 static void jm_message(void)
@@ -317,7 +318,7 @@ static void jm_click(int i)
         if (h[i].kind == -2) { int f = m->arg == 2 ? SF_NV : SF_AU; if (f != sr_filter) sr_net_stop(); sr_filter = f; search_open(); }
         else if (h[i].kind < 0) jm_push(M_JM_GENRES, m->arg, 0, "", tr(h[i].name));
         else {
-            if (jq_is_nv(h[i].kind) && h[i].kind != JQ_NV_ARTISTS && h[i].kind != JQ_NV_ALBUMS) jm_forget(h[i].kind);     /* ces listes changent */
+            if (jq_is_nv(h[i].kind) && !jq_kept(h[i].kind)) jm_forget(h[i].kind);     /* un nouveau tirage ; les autres sont mises a jour a l'ouverture */
             jm_push(M_JM_PAGE, h[i].kind, 0, "", tr(h[i].name));
         }
         return;
@@ -508,14 +509,35 @@ static void jm_build(void)
     l_dlp_t = lbt(l_dlp, f13, T_TX, 0, 9, 180, CENTER, "");
 }
 
+static void jm_row_key(const jpage_t *p, int i, char *o, size_t n)        /* ce qui designe la ligne i, pour la retrouver apres une mise a jour */
+{
+    o[0] = 0;
+    if (!p || i < 0 || i >= p->n) return;
+    if (jq_is_tracks(p->kind)) { if (p->lib) snprintf(o, n, "%s", LS(p->lib, p->lib->tr[i].path)); }
+    else if (p->it) snprintf(o, n, "%s%s", p->it[i].sid, p->it[i].sid[0] ? "" : p->it[i].name);
+}
 /* a chaque tic de l'interface */
 static void jm_tick(void)
 {
     lv_obj_t *act = lv_screen_active();
     model_t *m = &stk[depth];
-    if (jm_poll()) {
-        if (m->kind == M_JM_PAGE) { m->scroll = lv_obj_get_scroll_y(vl.obj); model_show(); }
+    /* une liste deja affichee peut etre remplacee par celle du serveur : jamais sous le doigt, et la ligne du haut reste en place */
+    if (lv_indev_get_state(lv_indev_get_next(NULL)) != LV_INDEV_STATE_PRESSED && !lv_obj_is_scrolling(vl.obj)) {
+        char top[sizeof ((jitem_t *)0)->name + 48] = "";
+        int page = m->kind == M_JM_PAGE, y = page ? lv_obj_get_scroll_y(vl.obj) : 0, at = page && vl.rh > 0 ? y / vl.rh : 0;
+        if (y > 0) jm_row_key(jm_cur(), at, top, sizeof top);
+        if (jm_poll() && page) {
+            jpage_t *p = jm_cur();
+            char k[sizeof top];
+            for (int i = 0; top[0] && p && i < p->n; i++) {
+                jm_row_key(p, i, k, sizeof k);
+                if (!strcmp(k, top)) { y += (i - at) * vl.rh; break; }
+            }
+            m->scroll = y;
+            model_show();
+        }
     }
+    jm_refresh_idle(act == scr_lib && app_screen_on() ? jm_cur() : NULL);
     mb_nv_tick();
     if (mb_poll() && mb_view(m->kind)) { m->scroll = lv_obj_get_scroll_y(vl.obj); model_show(); }
     if (dn_poll() && nw_view(m->kind)) { m->scroll = lv_obj_get_scroll_y(vl.obj); model_show(); }

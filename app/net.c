@@ -457,7 +457,9 @@ int net_tick(int screen_on)
         ws_t = now;
         wstat_t w;
         wifi_status(&w);
-        if (w.state != g_ws.state || strcmp(w.ssid, g_ws.ssid) || strcmp(w.ip, g_ws.ip) || abs(w.rssi - g_ws.rssi) >= 4) ch = 1;
+        static int shown;                                /* derniere puissance annoncee : une baisse lente finit aussi par compter */
+        if (w.state == WF_ON && !w.rssi) w.rssi = g_ws.rssi;       /* mesure manquee : on garde la precedente */
+        if (w.state != g_ws.state || strcmp(w.ssid, g_ws.ssid) || strcmp(w.ip, g_ws.ip) || abs(w.rssi - shown) >= 4) { ch = 1; shown = w.rssi; }
         g_ws = w;
         dhcp_follow(&w, now);
         int ip = w.state == WF_ON && w.ip[0];           /* associe ne suffit pas : l'adresse arrive apres */

@@ -256,8 +256,8 @@ static void mb_fill_act(int id)
 
 /* ---- albums de l'artiste affiche qui sont sur le serveur Navidrome : liste des artistes (gardee une heure), puis ses albums */
 typedef struct { char name[96], img[128], sid[44]; short nt, year; } nalb_t;
-static struct { char *s; int n; uint32_t t0; } nl;               /* « nom\0identifiant\0 »... */
-static struct { char key[96], sid[44]; int step, bad, n; uint32_t t0; nalb_t *v; } na;        /* step : 0 chercher l'artiste, 1 lire ses albums, 2 fini */
+static struct { char *s; int n; uint32_t t0; unsigned rev; } nl;               /* « nom\0identifiant\0 »... */
+static struct { char key[96], sid[44]; int step, bad, n; uint32_t t0; unsigned rev; nalb_t *v; } na;        /* step : 0 chercher l'artiste, 1 lire ses albums, 2 fini */
 static int same_name(const char *who, const char *a);
 static void na_reset(void) { free(na.v); memset(&na, 0, sizeof na); }
 static void na_forget(void) { na_reset(); free(nl.s); memset(&nl, 0, sizeof nl); jm_forget(JQ_NV_ARTISTS); jm_forget(JQ_NV_ARTIST); }
@@ -275,6 +275,8 @@ static int by_year(const void *a, const void *b)
 /* artistes du serveur, gardes une heure : 1 prets, 0 pas encore, sinon -JS_* */
 static int nl_step(void)
 {
+    const jpage_t *u = nl.s ? jm_peek(JQ_NV_ARTISTS, 0, "") : NULL;
+    if (u && u->state == JS_OK && u->rev != nl.rev) { free(nl.s); memset(&nl, 0, sizeof nl); }      /* la liste a ete mise a jour */
     if (nl.s && lv_tick_elaps(nl.t0) > 3600000) { free(nl.s); memset(&nl, 0, sizeof nl); jm_forget(JQ_NV_ARTISTS); }
     if (nl.s) return 1;
     const jpage_t *r = nv_page(JQ_NV_ARTISTS, "");
@@ -285,7 +287,7 @@ static int nl_step(void)
     char *w = nl.s = malloc(l);
     if (!w) return -JS_ERR;
     for (int i = 0; i < r->n; i++) { w = stpcpy(w, r->it[i].name) + 1; w = stpcpy(w, r->it[i].sid) + 1; }
-    nl.n = r->n; nl.t0 = lv_tick_get();
+    nl.n = r->n; nl.t0 = lv_tick_get(); nl.rev = r->rev;
     return 1;
 }
 static const char *nl_find(const char *name, const char *alt)    /* identifiant d'un artiste du serveur, ou NULL ; alt : autre ecriture, a defaut */
@@ -306,9 +308,15 @@ static int na_step(void)                                         /* 1 : des albu
     if (!mb_artist_page(m) || !src_use(SRC_NV) || is_various(m->title)) { if (na.key[0]) na_reset(); return 0; }
     if (strcmp(na.key, m->title)) { na_reset(); snprintf(na.key, sizeof na.key, "%s", m->title); }
     if (na.step == 2) {
-        if (!na.bad || lv_tick_elaps(na.t0) < 20000) return 0;
-        na_forget();                                             /* serveur muet : nouvel essai */
-        snprintf(na.key, sizeof na.key, "%s", m->title);
+        if (!na.bad) {                                           /* affiche d'apres la carte, puis le serveur a repondu autre chose */
+            const jpage_t *u = na.sid[0] ? jm_peek(JQ_NV_ARTIST, 0, na.sid) : jm_peek(JQ_NV_ARTISTS, 0, "");
+            if (!u || u->state != JS_OK || u->rev == na.rev) return 0;
+            na.step = na.sid[0] ? 1 : 0;                         /* na.v reste valable jusqu'au remplacement : des lignes affichees y renvoient */
+        } else {
+            if (lv_tick_elaps(na.t0) < 20000) return 0;
+            na_forget();                                         /* serveur muet : nouvel essai */
+            snprintf(na.key, sizeof na.key, "%s", m->title);
+        }
     }
     if (!na.step) {
         int k = nl_step();
@@ -318,12 +326,17 @@ static int na_step(void)                                         /* 1 : des albu
         const char *id = nl_find(m->title, p && p->isartist ? p->artist : "");
         if (id) snprintf(na.sid, sizeof na.sid, "%s", id);
         na.step = na.sid[0] ? 1 : 2;
-        if (!na.sid[0]) return 0;
+        na.rev = nl.rev;
+        if (na.sid[0]) jm_touch(JQ_NV_ARTIST, 0, na.sid);
+        else { jm_touch(JQ_NV_ARTISTS, 0, ""); return 0; }       /* peut-etre ajoute depuis */
     }
     if (!(r = nv_page(JQ_NV_ARTIST, na.sid))) return 0;
     if (r->state != JS_OK) goto bad;
-    na.step = 2;
-    if (!r->n || !(na.v = malloc(sizeof *na.v * (size_t)r->n))) return 0;
+    nalb_t *v = malloc(sizeof *v * (size_t)(r->n + 1));
+    if (!v) return 0;
+    int had = na.n;
+    free(na.v);
+    na.v = v; na.n = 0; na.step = 2; na.rev = r->rev;
     for (int i = 0; i < r->n; i++) {
         const jitem_t *it = &r->it[i];
         nalb_t *a = &na.v[na.n];
@@ -338,7 +351,7 @@ static int na_step(void)                                         /* 1 : des albu
         na.n++;
     }
     qsort(na.v, (size_t)na.n, sizeof *na.v, by_year);
-    return na.n > 0;
+    return na.n > 0 || had > 0;
 bad:
     na.step = 2; na.bad = 1; na.t0 = lv_tick_get();
     return 0;
@@ -1202,7 +1215,7 @@ static int alb_head(const model_t *m)
     char who[160] = "", d[24] = "", b[120], key[MB_KEY];
     const mbpage_t *p = NULL;                                    /* page du service : date, label */
     uint64_t ms = 0;
-    int play = 0, dl = 0, fresh = 0, n = m->n, y = 0;
+    int play = 0, dl = 0, fresh = 0, late = 0, n = m->n, y = 0;
     memset(&hc, 0, sizeof hc);
     if (m->kind == M_TRACKS_ALBUM || m->kind == M_TRACKS_GALB) {
         int k, off;
@@ -1227,6 +1240,7 @@ static int alb_head(const model_t *m)
         if (t->year) snprintf(d, sizeof d, "%d", t->year);
         for (int i = 0; i < j->n; i++) ms += j->lib->tr[i].dur_ms;
         n = j->n;
+        late = j->stale == 2;
         hc_file(j->lib, 0);
         play = dl = 1;
     } else {
@@ -1250,6 +1264,7 @@ static int alb_head(const model_t *m)
     if (b[0]) { lbt(mb_hd, f13, T_TX2, x, y, w, LEFT, b); y += lv_font_get_line_height(f13) + 2; }
     if (ms) snprintf(b, sizeof b, "%s · %d min", trc(n, "%d titre", "%d titres"), (int)((ms + 30000) / 60000));
     else snprintf(b, sizeof b, "%s", trc(n, "%d titre", "%d titres"));
+    if (late) { size_t l = strlen(b); snprintf(b + l, sizeof b - l, "  " LV_SYMBOL_WARNING); }
     lbt(mb_hd, f13, T_TX2, x, y, w, LEFT, b);
     int bx = x, by = MID_PX - 40;
     if (play) {

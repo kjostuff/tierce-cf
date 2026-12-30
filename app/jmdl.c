@@ -35,7 +35,7 @@ static int nq, busy, started, stop_req;
 static int total, done, failed, added, pct, finished;
 static char cur_title[96], errmsg[160];
 static int err_new;
-static webcancel_t cancel = {0, -1};
+static webcancel_t cancel = {0, -1, 0};
 
 /* ------------------------------------------------------------------ noms de fichiers (carte en vfat) */
 static void component(const char *in, char *out, size_t n)

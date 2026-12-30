@@ -27,7 +27,7 @@ static unsigned gen, rev;
 static char query[400], clicks[4][40];
 static int nclick;
 static rbst_t *res;
-static webcancel_t cancel = {0, -1};
+static webcancel_t cancel = {0, -1, 0};
 static char srv[MAX_SRV][64];                /* utilise par le seul fil de travail */
 static int nsrv;
 

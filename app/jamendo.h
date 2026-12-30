@@ -38,6 +38,11 @@ typedef struct {
     lib_t *lib; int *idx;                    /* page de titres : bibliotheque partielle, indices 0..n-1 */
     jitem_t *it;                             /* page de fiches */
     unsigned used;
+    /* Navidrome : la page peut venir de la carte (nvlist.h) ; le serveur est interroge dans la foulee */
+    int stale;                               /* 0 : a jour, 1 : le serveur va etre interroge, 2 : il n'a pas repondu */
+    int want_more;                           /* « Voir plus » demande pendant la mise a jour */
+    unsigned rev;                            /* change avec le contenu */
+    uint64_t sum;                            /* empreinte de la reponse affichee */
 } jpage_t;
 
 static inline int jq_is_au(int kind) { return kind >= JQ_AU_TREND && kind <= JQ_AU_SEARCH; }
@@ -47,6 +52,11 @@ static inline int jq_is_artists(int kind) { return kind == JQ_ARTISTS || kind ==
 static inline int jq_is_playlists(int kind) { return kind == JQ_PLAYLISTS || kind == JQ_NV_PLAYLISTS; }
 static inline int jq_is_tracks(int kind) { return kind == JQ_POPULAR || kind == JQ_GENRE || kind == JQ_TOP || kind == JQ_ALBUM || kind == JQ_PLAYLIST || kind == JQ_SEARCH || jq_is_au(kind)
                                                   || kind == JQ_NV_ALBUM || kind == JQ_NV_PLAYLIST || kind == JQ_NV_STARRED || kind == JQ_NV_SEARCH || kind == JQ_NV_SONGS || kind == JQ_NV_MIX; }
+static inline int jq_kept(int kind)                       /* listes gardees sur la carte ; ni tirage au sort ni recherche */
+{
+    return kind == JQ_NV_ARTISTS || kind == JQ_NV_ARTIST || kind == JQ_NV_ALBUMS || kind == JQ_NV_NEW || kind == JQ_NV_PLAYED || kind == JQ_NV_ALBUM
+        || kind == JQ_NV_PLAYLISTS || kind == JQ_NV_PLAYLIST || kind == JQ_NV_STARRED || kind == JQ_NV_GENRES || kind == JQ_NV_GENRE;
+}
 static inline int jq_child(int kind)                      /* page ouverte en touchant une ligne d'une page de fiches */
 {
     if (jq_is_nv(kind)) return kind == JQ_NV_GENRES ? JQ_NV_GENRE : kind == JQ_NV_ARTISTS ? JQ_NV_ARTIST : kind == JQ_NV_PLAYLISTS ? JQ_NV_PLAYLIST : JQ_NV_ALBUM;
@@ -55,6 +65,8 @@ static inline int jq_child(int kind)                      /* page ouverte en tou
 
 jpage_t *jm_page(int kind, uint32_t id, const char *tag);   /* page en memoire, ou demande lancee ; jamais NULL */
 jpage_t *jm_peek(int kind, uint32_t id, const char *tag);   /* page en memoire ou NULL, sans rien demander */
+void     jm_touch(int kind, uint32_t id, const char *tag);   /* page ouverte : si elle est en memoire, le serveur sera quand meme interroge */
+void     jm_refresh_idle(const jpage_t *shown);              /* a chaque tic : met a jour une page en attente ; shown : la page a l'ecran, ou NULL */
 void     jm_retry(int kind, uint32_t id, const char *tag);
 void     jm_more(int kind, uint32_t id, const char *tag);
 /* Recherche libre : jm_page(JQ_SEARCH, 0, texte). Une seule demande (« search » du service, titres, artistes et albums par
@@ -62,7 +74,7 @@ void     jm_more(int kind, uint32_t id, const char *tag);
  * d'album repondent en 1 a 14 s, celle des titres en 0,3 s). */
 int      jm_poll(void);                                      /* 1 : une page a change */
 void     jm_cancel(void);                                    /* abandonne la demande en cours */
-int      jm_busy(void);                                      /* 1 : une demande est partie ou attend d'etre lue */
+int      jm_busy(void);                                      /* 1 : une demande est partie ou attend d'etre lue (une simple mise a jour ne compte pas) */
 
 /* Tri d'une page : jm_sort_n renvoie 0 quand la page n'en a pas. Le choix vaut pour toutes les pages du meme genre (par
  * exemple tous les genres de Jamendo), il est garde dans DATA_DIR/online_sort ; en changer vide les pages de ce genre. */

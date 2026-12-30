@@ -7,6 +7,7 @@
 #include "web.h"
 #include "json.h"
 #include "subsonic.h"
+#include "nvlist.h"
 #include "i18n.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -469,16 +470,17 @@ static void make_url_nv(int kind, const char *tag, int offset, char *u, size_t n
 }
 
 /* ------------------------------------------------------------------ listes : fil de travail */
-typedef struct { int kind; uint32_t id; char tag[JM_SEARCH_MAX + 1]; int offset; } job_t;
-typedef struct { job_t j; int state, n, more, nart, nit, raw; lib_t *lib; jitem_t *it; } result_t;
+typedef struct { int kind; uint32_t id; char tag[JM_SEARCH_MAX + 1]; int offset; uint64_t have; } job_t;      /* have : contenu deja affiche (0 : rien) */
+enum { RS_DATA, RS_SAME, RS_LATE, RS_LOST };          /* reponse ; identique a l'affiche ; premier essai manque, on insiste ; tous manques */
+typedef struct { job_t j; int state, n, more, nart, nit, raw, what, stale; uint64_t sum; lib_t *lib; jitem_t *it; } result_t;
 
 static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
 static job_t job;
-static int job_pending, job_active, worker_started;
+static int job_pending, job_active, job_quiet, worker_started;      /* job_quiet : la page est deja affichee, la demande ne fait que la mettre a jour */
 static unsigned gen;
 static result_t done;
 static int done_ready;
-static webcancel_t cancel = {0, -1};
+static webcancel_t cancel = {0, -1, 0};
 
 /* artistes et albums d'une recherche : ceux des titres recus dont le nom contient les mots demandes */
 static void derive(result_t *r, const char *res, const char *query)
@@ -697,6 +699,36 @@ static void result_free(result_t *r)
     free(r->it);
     memset(r, 0, sizeof *r);
 }
+static void post(const result_t *r)                    /* mx tenu */
+{
+    int same_page = done_ready && done.j.kind == r->j.kind && done.j.id == r->j.id && !strcmp(done.j.tag, r->j.tag) && done.j.offset == r->j.offset;
+    if (same_page && r->what != RS_DATA && done.what == RS_DATA) {      /* la liste gardee n'est pas encore lue : seule sa fraicheur change */
+        done.stale = r->what == RS_SAME ? 0 : 2;
+        return;
+    }
+    if (done_ready) result_free(&done);
+    done = *r;
+    done_ready = 1;
+}
+/* page gardee sur la carte : publiee tout de suite. mx tenu, rendu pendant la lecture */
+static void from_card(job_t *j, uint32_t account, unsigned g)
+{
+    pthread_mutex_unlock(&mx);
+    size_t len = 0;
+    uint64_t sum = 0;
+    result_t r;
+    memset(&r, 0, sizeof r);
+    char *doc = nvl_read(account, j->kind, j->tag, &len, &sum);
+    int ok = doc && parse(j, doc, &r) == 0;
+    free(doc);
+    pthread_mutex_lock(&mx);
+    if (!ok || g != gen) { result_free(&r); return; }
+    r.j = *j; r.state = JS_OK; r.stale = 1; r.sum = sum;
+    j->have = sum;
+    job_quiet = 1;
+    L("navidrome : liste %d : carte, %d element(s)", j->kind, r.n);
+    post(&r);
+}
 static void *worker(void *arg)
 {
     (void)arg;
@@ -708,6 +740,10 @@ static void *worker(void *arg)
         job_pending = 0;
         job_active = 1;
         cancel.stop = 0;
+        int kept = jq_kept(j.kind), keep = kept && !j.offset, nv = jq_is_nv(j.kind);
+        uint32_t account = keep ? nv_account() : 0;
+        job_quiet = j.have != 0;
+        if (keep && !j.have) from_card(&j, account, g);
         char url[600];
         make_url(&j, url, sizeof url);
         result_t r;
@@ -715,36 +751,41 @@ static void *worker(void *arg)
         r.j = j;
         r.state = JS_ERR;
         for (int t = 0; t < TRIES && g == gen; t++) {
+            if (kept && wifi_down()) { r.state = JS_OFFLINE; break; }
+            cancel.io_s = !kept ? 0 : t == 0 ? 4 : t == 1 ? 6 : 0;      /* demande perdue sur un Wi-Fi faible : relancee plus tot */
             pthread_mutex_unlock(&mx);
             size_t len = 0;
-            char *doc = (char *)web_get(url, jq_is_nv(j.kind) ? NV_DOC_MAX : DOC_MAX, &len, &cancel);
-            int rc = doc ? parse(&j, doc, &r) : -1;
+            char *doc = (char *)web_get(url, nv ? NV_DOC_MAX : DOC_MAX, &len, &cancel);
+            uint64_t sum = doc && keep ? nvl_sum(doc, len) : 0;
+            int same = sum && sum == j.have;
+            int rc = same ? 0 : doc ? parse(&j, doc, &r) : -1;
+            if (keep && !rc && !same && g == gen) nvl_write(account, j.kind, j.tag, doc, len, sum);
             if (rc && g == gen) L("%s : essai %d manque (%s)", jq_is_nv(j.kind) ? "navidrome" : "jamendo", t + 1, doc ? "le service repond une erreur" : "pas de reponse");
             free(doc);
             pthread_mutex_lock(&mx);
-            if (rc == 0) { r.state = JS_OK; break; }
+            if (rc == 0) { r.state = JS_OK; r.sum = sum; r.what = same ? RS_SAME : RS_DATA; break; }
             if (rc == -2) { r.state = JS_NOKEY; break; }
             if (wifi_down()) { r.state = JS_OFFLINE; break; }
+            if (!t && j.have && g == gen) { result_t late = {.j = j, .state = JS_OK, .what = RS_LATE}; post(&late); }
             if (t + 1 < TRIES) {                      /* attente interrompue par une nouvelle demande */
                 struct timespec ts;
                 clock_gettime(CLOCK_REALTIME, &ts);
-                ts.tv_sec += t + 1;
+                ts.tv_sec += kept ? t : t + 1;
                 while (g == gen && pthread_cond_timedwait(&cv, &mx, &ts) == 0) {}
             }
         }
         job_active = 0;
         if (g != gen) { result_free(&r); continue; }
-        if (done_ready) result_free(&done);
-        done = r;
-        done_ready = 1;
-        L("%s : liste %d : %s, %d element(s)", jq_is_nv(j.kind) ? "navidrome" : "jamendo", j.kind, r.state == JS_OK ? "recue" : r.state == JS_NOKEY ? "identifiant refuse" : "sans reponse", r.n);
+        if (j.have && r.state != JS_OK && r.state != JS_NOKEY) r.what = RS_LOST;      /* la liste affichee reste */
+        post(&r);
+        L("%s : liste %d : %s, %d element(s)", jq_is_nv(j.kind) ? "navidrome" : "jamendo", j.kind, r.what == RS_SAME ? "a jour" : r.what == RS_LOST ? "sans reponse, la derniere reste" : r.state == JS_OK ? "recue" : r.state == JS_NOKEY ? "identifiant refuse" : "sans reponse", r.n);
     }
     return NULL;
 }
 
 /* ------------------------------------------------------------------ pages (fil de l'interface) */
 static jpage_t pages[NPAGES];
-static unsigned clock_used;
+static unsigned clock_used, rev_next;
 
 static int same(const jpage_t *p, int kind, uint32_t id, const char *tag)
 {
@@ -757,12 +798,12 @@ static void page_clear(jpage_t *p)
     free(p->it);
     memset(p, 0, sizeof *p);
 }
-static void request(const jpage_t *p, int offset)
+static void request(const jpage_t *p, int offset, uint64_t have)
 {
     pthread_mutex_lock(&mx);
     gen++;
     web_abort(&cancel);
-    job.kind = p->kind; job.id = p->id; job.offset = offset;
+    job.kind = p->kind; job.id = p->id; job.offset = offset; job.have = have;
     memcpy(job.tag, p->tag, sizeof job.tag);
     spawn(worker, &worker_started);
     job_pending = worker_started;
@@ -780,9 +821,9 @@ static int in_progress(const jpage_t *p)
 static void start(jpage_t *p)
 {
     if (jq_is_nv(p->kind) ? !nv_configured() : !jq_is_au(p->kind) && !jm_has_key()) { p->state = JS_NOKEY; return; }
-    if (wifi_down()) { p->state = JS_OFFLINE; return; }
+    if (!jq_kept(p->kind) && wifi_down()) { p->state = JS_OFFLINE; return; }
     p->state = JS_LOADING;
-    request(p, 0);
+    request(p, 0, 0);
 }
 jpage_t *jm_page(int kind, uint32_t id, const char *tag)
 {
@@ -819,7 +860,38 @@ void jm_more(int kind, uint32_t id, const char *tag)
     jpage_t *p = jm_page(kind, id, tag);
     if (p->state != JS_OK || !p->more) return;
     p->more = 2;                                      /* demande partie */
-    request(p, p->raw);
+    if (p->stale) { p->want_more = 1; p->stale = 1; return; }      /* la suite d'une liste perimee ne s'y raccorderait pas : d'abord la mise a jour */
+    request(p, p->raw, 0);
+}
+void jm_touch(int kind, uint32_t id, const char *tag)
+{
+    jpage_t *p = jq_kept(kind) ? jm_peek(kind, id, tag) : NULL;
+    if (!p || p->state == JS_LOADING) return;
+    if (p->state != JS_OK) start(p);
+    else if (p->raw > NV_ALB_BATCH && (kind == JQ_NV_ALBUMS || kind == JQ_NV_NEW || kind == JQ_NV_PLAYED || kind == JQ_NV_GENRE)) page_clear(p);      /* plusieurs « Voir plus » : repart du debut */
+    else p->stale = 1;
+}
+#define LOST_RETRY_S 20
+static time_t mono_s(void);
+void jm_refresh_idle(const jpage_t *shown)
+{
+    static time_t lost_at;
+    static unsigned lost_used;
+    pthread_mutex_lock(&mx);
+    int busy = job_pending || job_active || done_ready;
+    pthread_mutex_unlock(&mx);
+    if (busy || !nv_configured()) return;
+    jpage_t *b = NULL;
+    for (int i = 0; i < NPAGES; i++)
+        if (pages[i].state == JS_OK && pages[i].stale == 1 && (!b || &pages[i] == shown || (b != shown && pages[i].used > b->used))) b = &pages[i];
+    if (!b && shown && shown->state == JS_OK && shown->stale == 2) {      /* serveur muet : nouvel essai de temps en temps, tant que la page est a l'ecran */
+        if (lost_used != shown->rev + 1) { lost_used = shown->rev + 1; lost_at = mono_s(); }
+        if (mono_s() - lost_at < LOST_RETRY_S) return;
+        lost_used = 0;
+        request(shown, 0, shown->sum);
+        return;
+    }
+    if (b) request(b, 0, b->sum);
 }
 void jm_cancel(void)
 {
@@ -828,12 +900,12 @@ void jm_cancel(void)
     web_abort(&cancel);
     job_pending = 0;
     pthread_mutex_unlock(&mx);
-    for (int i = 0; i < NPAGES; i++) if (pages[i].more == 2) pages[i].more = 1;
+    for (int i = 0; i < NPAGES; i++) if (pages[i].more == 2) { pages[i].more = 1; pages[i].want_more = 0; }
 }
 int jm_busy(void)
 {
     pthread_mutex_lock(&mx);
-    int r = job_pending || job_active || done_ready;
+    int r = (job_pending && !job.have) || (job_active && !job_quiet) || (done_ready && done.what == RS_DATA);
     pthread_mutex_unlock(&mx);
     return r;
 }
@@ -880,6 +952,16 @@ int jm_poll(void)
     for (int i = 0; i < NPAGES; i++)
         if (same(&pages[i], r.j.kind, r.j.id, r.j.tag)) p = &pages[i];
     if (!p) { result_free(&r); return 0; }
+    if (r.what != RS_DATA) {                          /* rien de neuf : la page garde son contenu */
+        int was = p->stale == 2, more = p->more;
+        p->stale = r.what == RS_SAME ? 0 : 2;
+        if (p->want_more && r.what != RS_LATE) {
+            p->want_more = 0;
+            p->more = 1;
+            if (r.what == RS_SAME) jm_more(p->kind, p->id, p->tag);
+        }
+        return p->state == JS_OK && (was != (p->stale == 2) || more != p->more);
+    }
     if (r.j.offset == 0) {
         if (p->lib) lib_unref(p->lib);
         free(p->idx); free(p->it);
@@ -887,8 +969,13 @@ int jm_poll(void)
         p->n = r.n; p->more = r.more; p->state = r.state;
         p->nart = r.nart; p->nit = r.nit; p->raw = r.raw;
         r.lib = NULL; r.it = NULL;
+        p->stale = r.stale; p->sum = r.sum; p->rev = ++rev_next;
         if (p->lib) p->idx = seq(p->n);
         if (jq_is_tracks(p->kind) && !p->idx) p->n = 0;
+        if (p->want_more) {
+            if (p->stale) p->more = p->more ? 2 : 0;
+            else { p->want_more = 0; jm_more(p->kind, p->id, p->tag); }
+        }
     } else if (r.state != JS_OK || r.j.offset != p->raw) {
         p->more = 1;                                  /* « Voir plus » reste propose */
     } else if (r.n && jq_is_tracks(p->kind) && p->lib) {
@@ -929,7 +1016,7 @@ static time_t mono_s(void)
 }
 static int niq, img_started, slow_started, nfiles;
 static unsigned irev;
-static webcancel_t icancel = {0, -1};
+static webcancel_t icancel = {0, -1, 0};
 
 static int lan_host(const char *u)                    /* http://<adresse privee>[:port]/... : serveur DLNA du reseau local */
 {
@@ -1007,7 +1094,7 @@ static int iq_last(int slow)                             /* la derniere ligne de
 }
 static void *img_loop(int slow)
 {
-    static webcancel_t scancel = {0, -1};
+    static webcancel_t scancel = {0, -1, 0};
     int at;
     for (;;) {
         while ((at = iq_last(slow)) < 0 && (slow || !art_want[0])) pthread_cond_wait(&icv, &mx);

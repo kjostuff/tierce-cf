@@ -38,7 +38,7 @@ static job_t job;
 static int job_pending, job_active, started, done_ready;
 static unsigned gen;                     /* change a chaque nouvelle demande : l'ancienne s'arrete */
 static mbpage_t done;
-static webcancel_t cancel = {0, -1};     /* documents annexes ; une demande a MusicBrainz n'est pas coupee : la connexion, longue a obtenir, sert a la suivante */
+static webcancel_t cancel = {0, -1, 0};     /* documents annexes ; une demande a MusicBrainz n'est pas coupee : la connexion, longue a obtenir, sert a la suivante */
 static webkeep_t keep;                   /* fil de travail seulement */
 
 static int64_t now_ms(void)

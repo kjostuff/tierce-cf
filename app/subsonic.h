@@ -18,6 +18,7 @@ int  onl_set(const char *key, const char *val);           /* val vide : retire l
 int  onl_flag(const char *key, int def);
 
 int  nv_configured(void);                                 /* adresse, identifiant et mot de passe presents */
+uint32_t nv_account(void);                                /* empreinte de l'adresse et de l'identifiant (sans le mot de passe) */
 void nv_reload(void);                                     /* apres un changement de compte */
 int  nv_clean_url(const char *in, char *out, size_t n);   /* saisie -> « http://hote:port[/chemin] » ; 0 ok */
 int  nv_url(char *out, size_t n, const char *method, const char *params);   /* 0 ok ; params deja encodes */
