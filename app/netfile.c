@@ -15,14 +15,29 @@
 #include "ffdec.h"
 #include "netcache.h"
 
-#define RING_MIN   (768 * 1024)          /* environ 7 s de FLAC ; plus grand avec le reglage de tampon (jusqu'a 2 Mo) */
-#define RING_MAX   (2048 * 1024)
+#define RING_MIN   (2 * 1024 * 1024)     /* environ 19 s de FLAC : en Bluetooth ou sur un telephone, le debit varie beaucoup */
+#define RING_MAX   (2 * 1024 * 1024)     /* deux tampons vivent ensemble quand le titre suivant se prepare */
+#define MEM_SPARE  (12 * 1024)           /* Ko a laisser au systeme : 57 Mo en tout, pas de memoire d'echange */
+#define RING_LOW   (768 * 1024)          /* memoire juste */
 #define BPS_FLAC   (110 * 1024)
 #define PREBUF     (192 * 1024)          /* FLAC : environ 1,7 s */
 #define PREBUF_MP3 (48 * 1024)
 #define PCM_FRAMES 32768
 #define GIVE_UP_S  90.0
 #define BLOCK      2048
+#define BURST_MAX  (512 * 1024)
+#define BURST_MIN  (64 * 1024)           /* reseau juste : garder le tampon presque plein */
+#define BURST_BPS  (256 * 1024)          /* debit au-dela duquel une grande rafale est sans risque */
+#define REBUF      (512 * 1024)          /* apres une panne seche : environ 5 s de FLAC, puis le double */
+
+/* Reception par rafales : tampon plein, la radio se tait jusqu'a ce que « burst » octets soient lus, puis se remplit d'un coup.
+ * Reprendre des qu'une place se libere fait recevoir sans arret, et le Bluetooth partage la meme radio que le Wi-Fi. */
+static volatile int burst_on = 1;
+void nf_set_burst(int on) { burst_on = on; }
+/* sortie Bluetooth : un FLAC au-dela de 48 kHz demande jusqu'a 700 Ko/s pour etre recomprime ensuite ; on prend le MP3 du serveur */
+#define LIGHT_MAX  48000
+static volatile int light_on;
+void nf_set_light(int on) { light_on = on; }
 
 struct nf {
     pthread_mutex_t m;
@@ -33,11 +48,13 @@ struct nf {
     char url[2][320];
     uint32_t start_ms, dur_ms, real_ms;
     int mp3;
+    int light;                           /* refuser le FLAC haute resolution (valeur a l'ouverture) */
     int cbr_kbps;                        /* transcodage a la volee (adresse 1) : debit constant connu */
     int ffmode, fmtv;                    /* fichier d'un autre format (FFmpeg, netcache.c) : fmtv = FMT_* reel */
     /* tampon compresse */
     unsigned char *ring;
-    size_t rd, fill, prebuf, rsz;
+    size_t rd, fill, prebuf, rsz, burst;
+    double refill_t;                     /* debut du remplissage en cours */
     long long cursor;                    /* octets remis au decodeur */
     long long base;                      /* octet du fichier par lequel le tampon a commence */
     int positioned;                      /* format et position de depart arretes : le decodeur peut ouvrir */
@@ -149,7 +166,7 @@ static unsigned char crc8(const unsigned char *p, int n)
     return (unsigned char)c;
 }
 /* temps de la premiere trame FLAC trouvee dans p, -1 si aucune */
-static long long frame_ms(const unsigned char *p, size_t n)
+static long long frame_ms(const unsigned char *p, size_t n, unsigned *rate)
 {
     static const unsigned RATE[12] = {44100, 88200, 176400, 192000, 8000, 16000, 22050, 24000, 32000, 44100, 48000, 96000};
     for (size_t i = 0; i + 16 < n; i++) {
@@ -177,9 +194,16 @@ static long long frame_ms(const unsigned char *p, size_t n)
         else if (bs_code == 7) { bs = ((unsigned)h[k] << 8 | h[k + 1]) + 1u; k += 2; }
         if (crc8(h, k) != h[k]) continue;
         unsigned long long sample = p[i + 1] & 1 ? num : num * bs;
+        if (rate) *rate = RATE[sr_code];
         return (long long)(sample * 1000 / RATE[sr_code]);
     }
     return -1;
+}
+/* cadence annoncee en tete de fichier (STREAMINFO), 0 si ce n'est pas un debut de FLAC */
+static unsigned head_rate(const unsigned char *p, size_t n)
+{
+    if (n < 21 || memcmp(p, "fLaC", 4) || (p[4] & 0x7F)) return 0;
+    return (unsigned)p[18] << 12 | (unsigned)p[19] << 4 | p[20] >> 4;
 }
 typedef struct { long long lo_off, hi_off, lo_ms, hi_ms; int shots, aimed; } aim_t;
 /* 0 : bonne position ; 1 : viser *off a nouveau */
@@ -205,7 +229,13 @@ static void push(nf_t *s, const unsigned char *p, size_t n)
 {
     pthread_mutex_lock(&s->m);
     while (n && !s->stop) {
-        while (s->fill == s->rsz && !s->stop) wait_ms(s, 500);
+        if (s->fill == s->rsz) {
+            if (s->refill_t > 0) s->burst = (double)s->burst / (mono() - s->refill_t + 0.001) > BURST_BPS ? BURST_MAX : BURST_MIN;
+            else s->burst = BURST_MAX;
+            size_t need = burst_on ? s->burst : 1;
+            while (s->rsz - s->fill < need && !s->stop) wait_ms(s, 500);
+            s->refill_t = mono();
+        }
         if (s->stop) break;
         size_t w = (s->rd + s->fill) % s->rsz, c = s->rsz - s->fill;
         if (c > s->rsz - w) c = s->rsz - w;
@@ -215,6 +245,11 @@ static void push(nf_t *s, const unsigned char *p, size_t n)
         pthread_cond_broadcast(&s->cv);
     }
     pthread_mutex_unlock(&s->m);
+}
+/* rien n'a encore ete remis au decodeur : le titre se prend en MP3 depuis le debut de la demarche */
+static void to_mp3(nf_t *s)
+{
+    pthread_mutex_lock(&s->m); s->mp3 = 1; s->prebuf = PREBUF_MP3; s->positioned = 0; s->base = 0; pthread_mutex_unlock(&s->m);
 }
 static void *net_thread(void *arg)
 {
@@ -251,7 +286,7 @@ static void *net_thread(void *arg)
             L("jamendo : connexion manquee (%d), nouvel essai", r.status);
             if (shortcut && r.status >= 400) { known_drop(s->url[s->mp3]); continue; }
             if (r.status >= 400 && r.status < 500 && !s->mp3 && !pushed_any && s->url[1][0]) {    /* pas de FLAC pour ce titre */
-                pthread_mutex_lock(&s->m); s->mp3 = 1; s->prebuf = PREBUF_MP3; s->positioned = 0; s->base = 0; pthread_mutex_unlock(&s->m);
+                to_mp3(s);
                 off = 0; size = 0; aim.aimed = 0;
                 continue;
             }
@@ -283,9 +318,35 @@ static void *net_thread(void *arg)
                     continue;
                 }
                 last_data = mono();
-                if (aim_again(&aim, s, frame_ms(probe, got), &off)) { web_close(w); continue; }
+                unsigned hz = 0;
+                long long at = frame_ms(probe, got, &hz);
+                if (s->light && hz > LIGHT_MAX) {
+                    L("titre en ligne : %u Hz en Bluetooth, version allegee", hz);
+                    web_close(w);
+                    to_mp3(s);
+                    off = 0; size = 0; aim.aimed = 0;
+                    continue;
+                }
+                if (aim_again(&aim, s, at, &off)) { web_close(w); continue; }
             }
             pthread_mutex_lock(&s->m); s->base = off; s->positioned = 1; pthread_cond_broadcast(&s->cv); pthread_mutex_unlock(&s->m);
+        }
+        if (s->light && !s->mp3 && !pushed_any && !off && !got) {                    /* debut du fichier : la cadence d'abord */
+            size_t h = 0;
+            while (h < 42 && !s->stop) {
+                int k = web_read(w, buf + h, (int)(42 - h));
+                if (k <= 0) break;
+                h += (size_t)k;
+            }
+            unsigned hz = head_rate(buf, h);
+            if (hz > LIGHT_MAX) {
+                L("titre en ligne : %u Hz en Bluetooth, version allegee", hz);
+                web_close(w);
+                to_mp3(s);
+                off = 0; size = 0; aim.aimed = 0;
+                continue;
+            }
+            if (h) { push(s, buf, h); off += (long long)h; pushed_any = 1; last_data = mono(); }
         }
         net_state(s, SS_BUFFER);
         if (got) {                                                                  /* ce qui a servi a viser se lit aussi */
@@ -554,12 +615,16 @@ unsigned nf_read(nf_t *s, int *out, unsigned n)
         s->pfill -= c; got += c;
     }
     s->played += got;
-    if (!s->net_done && s->fill < s->rsz / 2) web_hold(1500);
+    if (!s->net_done && s->fill < s->rsz * 3 / 8) web_hold(1500);
     if (!s->pfill && s->primed && !s->dec_done) {
         s->primed = 0;
         /* les 3 premieres secondes ne comptent pas : la sortie remplit son propre tampon d'un coup */
         if (s->played > 3ULL * s->rate && !s->fill && !s->net_done && !s->rebuffer) {
             s->rebuffer = 1;
+            size_t more = (size_t)REBUF << (s->starves ? 1 : 0);
+            if (s->mp3) more /= 2;
+            if (more > s->rsz / 2) more = s->rsz / 2;
+            if (more > s->prebuf) s->prebuf = more;           /* repartir avec 2 s d'avance ferait couper sans cesse */
             L("jamendo : tampon vide");
             if (++s->starves >= 2 && !s->mp3 && s->url[1][0]) s->slow = 1;
         }
@@ -583,6 +648,21 @@ void nf_info(nf_t *s, nfinfo_t *o)
     pthread_mutex_unlock(&s->m);
 }
 
+/* memoire que le noyau peut encore donner, en Ko ; /tmp (Shmem) compte dans « Cached » mais ne se recupere pas */
+static long mem_left(void)
+{
+    char l[96];
+    long v, sum = 0;
+    FILE *f = fopen("/proc/meminfo", "r");
+    if (!f) return 0;
+    while (fgets(l, sizeof l, f)) {
+        if (sscanf(l, "MemFree: %ld", &v) == 1 || sscanf(l, "Buffers: %ld", &v) == 1 || sscanf(l, "Cached: %ld", &v) == 1) sum += v;
+        else if (sscanf(l, "Shmem: %ld", &v) == 1) sum -= v;
+    }
+    fclose(f);
+    return sum;
+}
+
 nf_t *nf_open(const char *url_flac, const char *url_mp3, uint32_t start_ms, uint32_t dur_ms, int mp3)
 {
     return nf_open_cbr(url_flac, url_mp3, start_ms, dur_ms, mp3, 0);
@@ -593,14 +673,18 @@ nf_t *nf_open_cbr(const char *url_flac, const char *url_mp3, uint32_t start_ms, 
     if (!s) return NULL;
     size_t want = (size_t)net_buffer_get() * BPS_FLAC * 17 / 10;     /* le reglage de tampon allonge la reserve, pas le depart */
     size_t rsz = want < RING_MIN ? RING_MIN : want > RING_MAX ? RING_MAX : want;
+    long left = mem_left();
+    if (left < MEM_SPARE + (long)(rsz / 1024)) { L("titre en ligne : memoire juste (%ld Ko), petit tampon", left); rsz = RING_LOW; }
     s->rsz = rsz;
     s->ring = malloc(rsz);
+    if (!s->ring) s->ring = malloc(s->rsz = RING_LOW);
     s->pcm = malloc(sizeof(int) * 2 * PCM_FRAMES);
     if (!s->ring || !s->pcm) { free(s->ring); free(s->pcm); free(s); return NULL; }
     snprintf(s->url[0], sizeof s->url[0], "%s", url_flac);
     snprintf(s->url[1], sizeof s->url[1], "%s", url_mp3);
     s->mp3 = mp3 != 0;
     s->cbr_kbps = kbps;
+    s->light = light_on && url_mp3[0];
     s->prebuf = s->mp3 ? PREBUF_MP3 : PREBUF;
     s->start_ms = start_ms;
     s->real_ms = start_ms;

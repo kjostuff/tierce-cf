@@ -270,6 +270,10 @@ static int bt_codec;                      /* codec impose au module Bluetooth (0
 static char bt_mac[18], bt_dev[24], route_mac[18];
 static pid_t bt_pid;
 static double bt_end, bt_t0;
+static unsigned long long bt_sent;        /* trames remises a cet aplay */
+static int bt_flow;
+static volatile int bt_buf_us = 250000, bt_per_us = 20000;       /* avance et pas d'envoi d'aplay */
+void audio_bt_period(int per, int buf) { bt_per_us = per; bt_buf_us = buf; }      /* essai : pris au prochain lancement d'aplay */
 static unsigned bt_rate_o;
 static uint32_t bt_rng = 0x2468ace1u;
 #define SNK_OK() (pcm || bt_open)
@@ -447,16 +451,26 @@ int audio_get_queue(int **idx, int **rank, unsigned *rev, lib_t **l)
 }
 
 /* ------------------------------------------------------------------- sortie Bluetooth */
+static void close_pcm(void);
+#define BT_REST 0.5            /* s entre la fin d'un aplay et le suivant : relance aussitot, il reste souvent coince (3 fois en 7 min le 2026-12-30) */
+static double bt_dead;
 static void bt_kill(void)
 {
     if (bt_pid > 0) {
+        double t0 = mono();
         kill(bt_pid, SIGTERM);                /* aplay : abandonne le PCM (drop) puis quitte */
         if (bt_fd >= 0) { close(bt_fd); bt_fd = -1; }
-        for (int i = 0; i < 40; i++) {
+        for (int i = 0; i < 150; i++) {       /* tue pendant qu'il negocie, il laisse la liaison du casque bancale : lui laisser le temps */
             if (waitpid(bt_pid, NULL, WNOHANG) == bt_pid) { bt_pid = 0; break; }
             usleep(10000);
         }
-        if (bt_pid > 0) { kill(bt_pid, SIGKILL); waitpid(bt_pid, NULL, 0); bt_pid = 0; }
+        if (bt_pid > 0) {
+            L("bt : aplay ne s'arrete pas, tue");
+            kill(bt_pid, SIGKILL);
+            for (int i = 0; i < 100 && waitpid(bt_pid, NULL, WNOHANG) != bt_pid; i++) usleep(10000);     /* jamais d'attente sans fin */
+            bt_pid = 0;
+        } else if (mono() - t0 > 0.3) L("bt : aplay arrete en %.1f s", mono() - t0);
+        bt_dead = mono();
     }
     if (bt_fd >= 0) { close(bt_fd); bt_fd = -1; }
     bt_end = 0;
@@ -496,6 +510,8 @@ static int bt_write_conf(const char *codec)
 }
 static int bt_start(unsigned rate)
 {
+    double rest = bt_dead > 0 ? BT_REST - (mono() - bt_dead) : 0;
+    if (rest > 0 && rest <= BT_REST) usleep((useconds_t)(rest * 1e6));
     mkdir("/tmp/hibyui_home", 0700);
     const char *cn = audio_bt_codec_name(bt_codec);
     int conf = cn && bt_write_conf(cn) == 0;
@@ -523,6 +539,7 @@ static int bt_start(unsigned rate)
     if (pid == 0) {
         struct sched_param sp = {.sched_priority = 0};
         sched_setscheduler(0, SCHED_OTHER, &sp);       /* le fil audio est en temps reel : le fils ne doit pas l'heriter */
+        setpriority(PRIO_PROCESS, 0, -10);             /* encodage Bluetooth : passe avant le tunnel et le decodage */
         struct rlimit rl = {RLIM_INFINITY, RLIM_INFINITY};
         setrlimit(RLIMIT_RTTIME, &rl);
         setsid();
@@ -535,13 +552,15 @@ static int bt_start(unsigned rate)
         setenv("HOME", "/tmp/hibyui_home", 1);
         char r[16];
         snprintf(r, sizeof r, "%u", rate);
-        execl("/usr/bin/aplay", "aplay", "-q", "-D", bt_dev, "-t", "raw", "-f", "S16_LE", "-r", r, "-c", "2", "-B", "250000", "-F", "50000", (char *)NULL);
+        char bf[16], pr[16];
+        snprintf(bf, sizeof bf, "%d", bt_buf_us); snprintf(pr, sizeof pr, "%d", bt_per_us);
+        execl("/usr/bin/aplay", "aplay", "-q", "-D", bt_dev, "-t", "raw", "-f", "S16_LE", "-r", r, "-c", "2", "-B", bf, "-F", pr, (char *)NULL);
         _exit(127);
     }
     close(p[0]);
     fcntl(p[1], 1031, 4096);                           /* F_SETPIPE_SZ : tube court, le moteur reste au rythme de la lecture */
     fcntl(p[1], F_SETFL, fcntl(p[1], F_GETFL) | O_NONBLOCK);
-    bt_fd = p[1]; bt_pid = pid; bt_t0 = mono(); bt_end = 0;
+    bt_fd = p[1]; bt_pid = pid; bt_t0 = mono(); bt_end = 0; bt_sent = 0; bt_flow = 0;
     L("bt : aplay -D %s %u Hz S16 (pid %d)%s%s%s", bt_dev, rate, pid, low ? ", debit reduit" : "", conf ? ", codec impose : " : "", conf ? cn : "");
     return 0;
 }
@@ -582,6 +601,7 @@ static int bt_write(const int *b, unsigned n)
     const char *p = (const char *)o;
     size_t left = (size_t)n * 4;
     double t0 = mono();
+    int again = 0;
     while (left) {
         struct pollfd pf = {bt_fd, POLLOUT, 0};
         int r = poll(&pf, 1, 200);
@@ -594,9 +614,18 @@ static int bt_write(const int *b, unsigned n)
         }
         int s;
         if (waitpid(bt_pid, &s, WNOHANG) == bt_pid) { bt_pid = 0; bt_fail("aplay a quitte"); return -1; }
+        if (!again && !bt_flow && mono() - t0 > 3.5) {              /* reste coince a l'ouverture (vu le 2026-12-30 au changement de titre) : une seconde chance */
+            L("bt : aplay coince a l'ouverture, relance");
+            bt_kill();                                               /* bt_start attend BT_REST */
+            if (bt_start(bt_rate_o)) { bt_fail("demarrage impossible"); return -1; }
+            again = 1; p = (const char *)o; left = (size_t)n * 4; t0 = mono();
+            continue;
+        }
         if (mono() - t0 > (mono() - bt_t0 < 10 ? 8.0 : 4.0)) { bt_fail("sortie bloquee"); return -1; }
     }
     double now = mono();
+    bt_sent += n;
+    if (bt_sent > bt_rate_o) bt_flow = 1;                              /* plus que son tampon : il joue vraiment */
     if (bt_end < now) bt_end = now;
     bt_end += (double)n / bt_rate_o;
     return 0;
@@ -656,9 +685,22 @@ static void port_check(void)
     if (st == AS_PLAYING) ctl("Hardware Mute", 0);
     L("sortie : %s", port_name(p));
 }
+/* Changement de titre en Bluetooth : aplay et la liaison du casque restent ouverts, nourris de silence (bt_idle) jusqu'aux
+ * premieres trames du titre suivant. Tout fermer et renegocier a chaque titre finit par coincer le casque. */
+static void close_pcm_warm(void)
+{
+    if (bt_on && bt_pid > 0 && bt_fd >= 0) { bt_open = 0; return; }       /* deja en attente : deux changements coup sur coup */
+    close_pcm();
+}
+static void bt_idle(void)
+{
+    if (bt_open || bt_pid <= 0 || bt_fd < 0 || bt_end - mono() > 0.15) return;
+    static const int none[2 * 1024];
+    bt_write(none, 1024);
+}
 static void close_pcm(void)
 {
-    if (bt_open) { bt_kill(); bt_open = 0; return; }
+    if (bt_open || bt_pid > 0) { bt_kill(); bt_open = 0; if (!pcm) return; }
     if (!pcm) return;
     ctl("Hardware Mute", 1);
     usleep(30000);
@@ -701,10 +743,12 @@ static int dsd_force(int fd, unsigned rate, unsigned period, unsigned periods)
 static int open_pcm(unsigned rate, int dsd)
 {
     if (bt_on) {
-        bt_open = 1; bt_rate_o = rate; pcm_rate = rate; bt_end = 0; pcm_dsd = 0;
+        int warm = bt_pid > 0 && bt_fd >= 0 && bt_rate_o == rate;
+        if (!warm) { if (bt_pid > 0) bt_kill(); bt_end = 0; }
+        bt_open = 1; bt_rate_o = rate; pcm_rate = rate; pcm_dsd = 0;
         pcm_period = rate > 48000 ? 8192 : 4096;
         hw_vol(att);
-        L("sortie Bluetooth ouverte : %u Hz (tube vers aplay, demarrage a la premiere ecriture)", rate);
+        L("sortie Bluetooth ouverte : %u Hz (%s)", rate, warm ? "liaison gardee" : "tube vers aplay, demarrage a la premiere ecriture");
         return 0;
     }
     ctl("Hardware Mute", 1);
@@ -838,6 +882,7 @@ static void pre_drop(void)
 static nf_t *net_new(const char *path, uint32_t start_ms, uint32_t dur_ms)
 {
     char flac[320], mp3[320];
+    nf_set_light(bt_on);
     if (path[0] == 'n') {                              /* Navidrome « nv:<genre>:<id> » : le serveur peut toujours transcoder */
         const char *id = path + 5;
         int kind = path[3], low = kind == 't' || mono() < mp3_until;
@@ -935,7 +980,7 @@ static void start_track(int qpos, uint32_t seek_ms, int paused_after)
     }
     dsp_reset();                                     /* depart ou saut manuel (pas d'enchainement) : filtres remis a zero */
     if (dec.nf) {                                    /* en ligne : la sortie s'ouvrira aux premieres trames (net_step) */
-        close_pcm();
+        if (paused_after) close_pcm(); else close_pcm_warm();
         written = 0; hist_n = 0; hist_pos = 0; tail_n = 0; nsegs = 0;
         aud_qpos = qpos; rest_ms = seek_ms;
         st = paused_after ? AS_PAUSED : AS_PLAYING;
@@ -947,7 +992,7 @@ static void start_track(int qpos, uint32_t seek_ms, int paused_after)
     if (!SNK_OK()) {
         if (open_pcm(dec.rate, dec.dsd)) { set_err(N_("PCM indisponible")); stop_all(); return; }
     } else if (bt_open) {
-        bt_kill();                                  /* repart d'un tube vide : aplay est relance a la premiere ecriture */
+        if (paused_after) bt_kill();                /* sinon la liaison reste : l'ancien titre finit son quart de seconde */
         hw_vol(att);
     } else {
         ctl("Hardware Mute", 1);
@@ -988,6 +1033,7 @@ static void unmute(void)
 static void do_pause(void)
 {
     if (st == AS_PLAYING && !SNK_OK() && dec.nf) {           /* pause pendant la mise en memoire */
+        bt_kill();
         pthread_mutex_lock(&smx); rest_ms = S.pos_ms; pthread_mutex_unlock(&smx);
         st = AS_PAUSED;
         paused_since = mono();
@@ -1251,7 +1297,7 @@ static int next_track(void)
         return 1;
     }
     drain_with_pad();                                    /* changement de format, ou titre en ligne pas encore pret */
-    close_pcm();
+    if (dec.nf) close_pcm_warm(); else close_pcm();
     written = 0; hist_n = 0; hist_pos = 0; nsegs = 0;
     aud_qpos = nq;
     if (dec.nf) { publish_track(nq, 0); return 0; }
@@ -1371,6 +1417,7 @@ static void net_step(void)
         if (!r) {
             if (in.ended) { next_track(); return; }
             net_publish(in.state);
+            bt_idle();
             usleep(10000);
             return;
         }
@@ -1621,6 +1668,7 @@ static void handle(cmd_t *c)
         }
         break;
     case C_PLAY: {
+        mp3_until = 0;                                  /* titre choisi a la main : le FLAC a de nouveau sa chance */
         int start = c->a < 0 || c->a >= c->n ? 0 : c->a;
         int *rank = malloc(sizeof(int) * c->n);
         for (int i = 0; i < c->n; i++) rank[i] = i;
@@ -1687,9 +1735,10 @@ static void handle(cmd_t *c)
         if (want == bt_on && (!want || !strcmp(m, bt_mac))) break;
         pthread_mutex_lock(&smx); uint32_t pos = S.pos_ms; pthread_mutex_unlock(&smx);
         int was = st, was_open = SNK_OK();
-        if (was_open) close_pcm();                                   /* ferme sur l'ancienne sortie (coupe le DAC) */
+        if (was_open || bt_pid > 0) close_pcm();                     /* ferme sur l'ancienne sortie (coupe le DAC) */
         if (outm != AOUT_PHONES) { dac_silent(); outm = AOUT_PHONES; pthread_mutex_lock(&smx); S.outm = outm; pthread_mutex_unlock(&smx); }
         bt_on = want;
+        pre_drop();                                      /* le suivant a pu etre prepare pour l autre sortie (version allegee ou non) */
         snprintf(bt_mac, sizeof bt_mac, "%s", m);
         snprintf(bt_dev, sizeof bt_dev, "%s", !strcmp(m, "TEST") ? "plughw:0,0" : "hibybt");
         bt_att = 255;
@@ -1705,7 +1754,8 @@ static void handle(cmd_t *c)
         if (bt_low == c->a) break;
         bt_low = c->a;
         L("bt : debit %s", bt_low ? "reduit" : "normal");
-        if (radio_on >= 0) { if (bt_open) bt_kill(); break; }        /* aplay relance a l'ecriture suivante */
+        bt_kill();                                                   /* aplay relance a l'ecriture suivante */
+        if (radio_on >= 0) break;
         if (bt_open && st == AS_PLAYING) {                           /* aplay relance au meme endroit */
             pthread_mutex_lock(&smx); uint32_t pos = S.pos_ms; pthread_mutex_unlock(&smx);
             start_track(aud_qpos, pos, 0);
@@ -1715,7 +1765,8 @@ static void handle(cmd_t *c)
         if (bt_codec == c->a) break;
         bt_codec = c->a;
         L("bt : codec %s", audio_bt_codec_name(bt_codec) ? audio_bt_codec_name(bt_codec) : "automatique");
-        if (radio_on >= 0) { if (bt_open) bt_kill(); break; }
+        bt_kill();
+        if (radio_on >= 0) break;
         if (bt_open && st == AS_PLAYING) {
             pthread_mutex_lock(&smx); uint32_t pos = S.pos_ms; pthread_mutex_unlock(&smx);
             start_track(aud_qpos, pos, 0);
@@ -1740,6 +1791,7 @@ static void handle(cmd_t *c)
     case C_QMOVE: q_move(c->a, (int)c->u); break;
     case C_QCLEAR: q_clear_next(); break;
     case C_JUMP:
+        mp3_until = 0;                                  /* titre choisi a la main : le FLAC a de nouveau sa chance */
         if (c->a >= 0 && c->a < qn) start_track(c->a, 0, 0);
         break;
     case C_PREV:

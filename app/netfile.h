@@ -28,4 +28,6 @@ unsigned nf_rate(nf_t *s);                               /* 0 : pas encore de tr
 unsigned nf_read(nf_t *s, int *out, unsigned n);         /* trames stereo S24 pretes ; 0 si rien */
 void     nf_info(nf_t *s, nfinfo_t *o);
 void     nf_close(nf_t *s);                              /* se libere tout seul quand ses fils ont fini */
+void nf_set_burst(int on);                /* essai : 0 = reception continue, comme dans la 3.11.1 */
+void nf_set_light(int on);                /* titres ouverts ensuite : pas de FLAC au-dela de 48 kHz s'il existe un MP3 (sortie Bluetooth) */
 #endif

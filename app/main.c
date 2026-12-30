@@ -14,6 +14,7 @@
 #define _GNU_SOURCE
 #include "ui.h"
 #include "jmdl.h"
+#include "netfile.h"
 #include "dsp.h"
 #include "net.h"
 #include "bt.h"
@@ -822,6 +823,8 @@ static void ctl_exec(char *line)
     else if (!strcmp(line, "dropcache")) cache_flush("ctl");
     else if (!strcmp(line, "btscan")) L("ctl: btscan -> %d", bt_scan());
     else if (!strcmp(line, "btconn") && arg) L("ctl: btconn -> %d", bt_connect(arg, 0));
+    else if (!strcmp(line, "netburst") && arg) { nf_set_burst(atoi(arg)); L("ctl: netburst %d", atoi(arg)); }   /* test : reception par rafales ou continue */
+    else if (!strcmp(line, "btper") && arg) { extern void audio_bt_period(int, int); char *e; int a = (int)strtol(arg, &e, 10), b = atoi(e); audio_bt_period(a, b > a ? b : 250000); }   /* essai : pas et avance d'aplay, en us */
     else if (!strcmp(line, "btlow") && arg) { audio_set_bt_low(atoi(arg)); app_save_req(); }
     else if (!strcmp(line, "wg") && arg) { L("ctl: wg -> %d", wgapp_set(atoi(arg))); reach_reset(); app_save_req(); }
     else if (!strcmp(line, "btcaps") && arg) btcaps_fake(atoi(arg));                                       /* test : masque des codecs du casque factice */

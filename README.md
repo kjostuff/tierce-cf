@@ -91,6 +91,7 @@ The R3 is a lovely little player: small, solid, with a good DAC. Tierce CF gives
 - **Gapless** between tracks that share the same sample rate
 - Headphones (3.5 mm and 2.5 mm balanced), line out, coaxial (S/PDIF), Bluetooth
 - **Bluetooth codec menu** (SBC, AAC, aptX, LDAC, and LDAC at its maximum bitrate): see what your headset supports and what is in use, or force one
+- Navidrome over Bluetooth: FLAC above 48 kHz is fetched as MP3 320 (the Bluetooth link could not carry it anyway), and Wi-Fi downloads in bursts to leave the shared radio to the headset; wired outputs always get the original file
 - 6-band equalizer with presets, ReplayGain, DAC digital filter, and an adjustable **volume limit** to protect your ears
 - **USB DAC** mode (tested with Windows 10, 44.1 to 384 kHz)
 
