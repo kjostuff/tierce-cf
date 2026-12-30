@@ -257,7 +257,7 @@ static void mb_fill_act(int id)
 /* ---- albums de l'artiste affiche qui sont sur le serveur Navidrome : liste des artistes (gardee une heure), puis ses albums */
 typedef struct { char name[96], img[128], sid[44]; short nt, year; } nalb_t;
 static struct { char *s; int n; uint32_t t0; unsigned rev; } nl;               /* « nom\0identifiant\0 »... */
-static struct { char key[96], sid[44]; int step, bad, n; uint32_t t0; unsigned rev; nalb_t *v; } na;        /* step : 0 chercher l'artiste, 1 lire ses albums, 2 fini */
+static struct { char key[96], sid[44]; int step, bad, n, asked; uint32_t t0; unsigned rev; nalb_t *v; } na;        /* step : 0 chercher l'artiste, 1 lire ses albums, 2 fini */
 static int same_name(const char *who, const char *a);
 static void na_reset(void) { free(na.v); memset(&na, 0, sizeof na); }
 static void na_forget(void) { na_reset(); free(nl.s); memset(&nl, 0, sizeof nl); jm_forget(JQ_NV_ARTISTS); jm_forget(JQ_NV_ARTIST); }
@@ -328,7 +328,10 @@ static int na_step(void)                                         /* 1 : des albu
         na.step = na.sid[0] ? 1 : 2;
         na.rev = nl.rev;
         if (na.sid[0]) jm_touch(JQ_NV_ARTIST, 0, na.sid);
-        else { jm_touch(JQ_NV_ARTISTS, 0, ""); return 0; }       /* peut-etre ajoute depuis */
+        else {                                                   /* peut-etre ajoute depuis : une seule demande par fiche (la reponse du serveur varie d'une fois a l'autre) */
+            if (!na.asked) { na.asked = 1; jm_touch(JQ_NV_ARTISTS, 0, ""); }
+            return 0;
+        }
     }
     if (!(r = nv_page(JQ_NV_ARTIST, na.sid))) return 0;
     if (r->state != JS_OK) goto bad;
