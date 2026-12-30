@@ -23,7 +23,7 @@ Par genre musical|By music genre|Nach Musikrichtung|Por género musical|Per gene
 Tous les titres, A–Z|All songs, A–Z|Alle Titel, A–Z|Todas las canciones, A–Z|Tutti i brani, A–Z|Alle nummers, A–Z|全部歌曲 A–Z|全曲 A–Z
 Fichiers .m3u de la carte|.m3u files on the card|.m3u-Dateien der Karte|Archivos .m3u de la tarjeta|File .m3u della scheda|.m3u-bestanden op de kaart|卡上的 .m3u 文件|カード内の .m3u ファイル
 Les 200 derniers fichiers|The last 200 files|Die letzten 200 Dateien|Los últimos 200 archivos|Gli ultimi 200 file|De laatste 200 bestanden|最近 200 个文件|最新の200ファイル
-Les 50 derniers titres écoutés|The last 50 songs played|Die letzten 50 gehörten Titel|Las últimas 50 canciones|Gli ultimi 50 brani ascoltati|De laatste 50 gespeelde nummers|最近播放的 50 首|最近再生した50曲
+Les 50 derniers de la carte|The last 50 from the card|Die letzten 50 von der Karte|Las últimas 50 de la tarjeta|Gli ultimi 50 della scheda|De laatste 50 van de kaart|存储卡最近播放的 50 首|カードで最近再生した50曲
 Arborescence de la carte|Browse the card|Ordnerstruktur der Karte|Árbol de la tarjeta|Struttura della scheda|Mappen op de kaart|卡内目录结构|カードのフォルダ構成
 Musique libre en ligne|Free music online|Freie Musik online|Música libre en línea|Musica libera online|Vrije muziek online|在线免费音乐|ネットの無料音楽
 Musique indépendante en ligne|Independent music online|Unabhängige Musik online|Música independiente en línea|Musica indipendente online|Onafhankelijke muziek online|在线独立音乐|ネットのインディー音楽
@@ -236,7 +236,6 @@ DSD128 et plus : prises casque seulement|DSD128 and up: headphone jacks only|DSD
 Codec refusé par le casque : automatique|Codec refused by headset: automatic|Codec abgelehnt: automatisch|Códec rechazado: automático|Codec rifiutato: automatico|Codec geweigerd: automatisch|耳机拒绝该编码：改为自动|コーデック非対応：自動に変更
 Rien en lecture|Nothing playing|Nichts läuft|Nada sonando|Niente in riproduzione|Niets speelt|当前无播放|再生中の曲なし
 Ma musique|My music|Meine Musik|Mi música|La mia musica|Mijn muziek|我的音乐|マイミュージック
-Tout lire|Play all|Alle spielen|Reproducir todo|Tutto|Alles spelen|全部播放|すべて再生
 Désactivé|Off|Aus|Desactivado|Disattivato|Uit|关闭|オフ
 Piste|Track|Titel|Pista|Traccia|Nummer|单曲|トラック
 Album|Album|Album|Álbum|Album|Album|专辑|アルバム
@@ -411,7 +410,6 @@ SYSTÈME|SYSTEM|SYSTEM|SISTEMA|SISTEMA|SYSTEEM|系统|システム
 Veille profonde|Deep sleep|Tiefschlaf|Suspensión profunda|Sospensione profonda|Diepe slaap|深度休眠|ディープスリープ
 Couper le Wi-Fi en veille|Wi-Fi off in sleep|WLAN im Standby aus|Apagar Wi-Fi en reposo|Spegni Wi-Fi in standby|Wifi uit in slaap|休眠时关闭 Wi-Fi|スリープ中Wi-Fiオフ
 Rallumé au réveil|Back on at wake-up|Beim Aufwachen wieder an|Vuelve al despertar|Si riaccende al risveglio|Weer aan bij ontwaken|唤醒后自动开启|復帰時に再びオン
-Rescanner la bibliothèque|Rescan the library|Bibliothek neu scannen|Reanalizar la biblioteca|Riscansiona la libreria|Bibliotheek opnieuw scannen|重新扫描音乐库|ライブラリを再読込
 Fiche technique|Specifications|Technische Daten|Ficha técnica|Scheda tecnica|Specificaties|技术规格|仕様
 Son, formats, Bluetooth, certification|Sound, formats, Bluetooth, certification|Klang, Formate, Bluetooth, Zulassung|Sonido, formatos, Bluetooth, certificación|Audio, formati, Bluetooth, certificazione|Geluid, formaten, Bluetooth, keurmerk|音频、格式、蓝牙、认证|音声・形式・Bluetooth・認証
 EXPÉRIMENTAL|EXPERIMENTAL|EXPERIMENTELL|EXPERIMENTAL|SPERIMENTALE|EXPERIMENTEEL|实验功能|試験機能
@@ -783,3 +781,23 @@ Quel artiste ?|Which artist?|Welcher Interpret?|¿Qué artista?|Quale artista?|W
 MusicBrainz est débordé\nToucher pour réessayer|MusicBrainz is busy\nTap to retry|MusicBrainz ist überlastet\nZum Wiederholen tippen|MusicBrainz está saturado\nToca para reintentar|MusicBrainz è sovraccarico\nTocca per riprovare|MusicBrainz is overbelast\nTik om opnieuw te proberen|MusicBrainz 繁忙\n点按重试|MusicBrainz が混雑しています\nタップして再試行
 Artiste absent de MusicBrainz|Artist not in MusicBrainz|Interpret nicht in MusicBrainz|Artista ausente en MusicBrainz|Artista assente da MusicBrainz|Artiest niet in MusicBrainz|MusicBrainz 中没有该艺术家|MusicBrainz に登録がありません
 Lien trop long|Link too long|Link zu lang|Enlace demasiado largo|Link troppo lungo|Link te lang|链接过长|リンクが長すぎます
+%d fiche récupérée|%d artist info fetched|%d Künstlerinfo geladen|%d ficha obtenida|%d scheda scaricata|%d artiestinfo opgehaald|已获取 %d 份资料|%d 件の情報を取得
+%d fiches récupérées|%d artist infos fetched|%d Künstlerinfos geladen|%d fichas obtenidas|%d schede scaricate|%d artiestinfo's opgehaald|已获取 %d 份资料|%d 件の情報を取得
+%d fiche à récupérer|%d artist info to fetch|%d Künstlerinfo zu laden|%d ficha por obtener|%d scheda da scaricare|%d artiestinfo op te halen|待获取 %d 份资料|%d 件の情報を取得します
+%d fiches à récupérer|%d artist infos to fetch|%d Künstlerinfos zu laden|%d fichas por obtener|%d schede da scaricare|%d artiestinfo's op te halen|待获取 %d 份资料|%d 件の情報を取得します
+%d sur %d|%d of %d|%d von %d|%d de %d|%d di %d|%d van %d|%d / %d|%d / %d
+En cours : %d sur %d|In progress: %d of %d|Läuft: %d von %d|En curso: %d de %d|In corso: %d di %d|Bezig: %d van %d|进行中：%d / %d|処理中：%d / %d
+%d tag|%d tag|%d Tag|%d etiqueta|%d tag|%d tag|%d 个标签|%d 件のタグ
+%d tags|%d tags|%d Tags|%d etiquetas|%d tag|%d tags|%d 个标签|%d 件のタグ
+?\nRécupérer les fiches artistes|?\nFetch artist info|?\nKünstlerinfos laden|?\nObtener las fichas de artistas|?\nScarica le schede artista|?\nArtiestinfo ophalen|?\n获取艺术家资料|?\nアーティスト情報を取得
+Récupérer les fiches artistes|Fetch artist info|Künstlerinfos laden|Obtener fichas de artistas|Scarica le schede artista|Artiestinfo ophalen|获取艺术家资料|アーティスト情報を取得
+Récupérer la fiche|Fetch artist info|Künstlerinfo laden|Obtener la ficha|Scarica la scheda|Artiestinfo ophalen|获取资料|情報を取得
+Fiches artistes|Artist info|Künstlerinfos|Fichas de artistas|Schede artista|Artiestinfo|艺术家资料|アーティスト情報
+Analyser la carte SD|Scan the SD card|SD-Karte einlesen|Analizar la tarjeta SD|Analizza la scheda SD|SD-kaart scannen|扫描SD卡|SDカードをスキャン
+Cet artiste|This artist|Dieser Interpret|Este artista|Questo artista|Deze artiest|此艺术家|このアーティスト
+Tous|All|Alle|Todos|Tutti|Alle|全部|すべて
+Rafraîchir|Refresh|Aktualisieren|Actualizar|Aggiorna|Vernieuwen|刷新|更新
+Styles d'après les fiches artistes|Styles from artist info|Stile aus den Künstlerinfos|Estilos según las fichas|Stili dalle schede artista|Stijlen uit artiestinfo|来自艺术家资料的风格|アーティスト情報のスタイル別
+Lecture|Now playing|Wiedergabe|Reproducción|Riproduzione|Afspelen|播放|再生
+Recherche|Search|Suche|Búsqueda|Ricerca|Zoeken|搜索|検索
+D'après tes écoutes|Based on what you play|Nach deinen Hörgewohnheiten|Según lo que escuchas|In base ai tuoi ascolti|Op basis van wat je luistert|根据你的收听|再生履歴から

@@ -26,6 +26,7 @@
 #include "jamendo.h"
 #include "mb.h"
 #include "subsonic.h"
+#include "listen.h"
 #include "splash.h"
 #include "themes.h"
 #include "i18n.h"
@@ -93,6 +94,12 @@ static const void *map_font(const char *path, size_t *n)
     *n = st.st_size;
     return d;
 }
+/* la police latine dessine les apostrophes typographiques sur une largeur de caractere chinois : apostrophe droite a la place */
+static bool (*ttf_dsc)(const lv_font_t *, lv_font_glyph_dsc_t *, uint32_t, uint32_t);
+static bool dsc_apos(const lv_font_t *f, lv_font_glyph_dsc_t *d, uint32_t c, uint32_t next)
+{
+    return ttf_dsc(f, d, c == 0x2018 || c == 0x2019 ? '\'' : c, next == 0x2018 || next == 0x2019 ? '\'' : next);
+}
 static lv_font_t *make_font(const void *d1, size_t n1, const void *d2, size_t n2, int px, int cache, const lv_font_t *symbols)
 {
     lv_font_t *a = lv_tiny_ttf_create_data_ex(d1, n1, px, LV_FONT_KERNING_NONE, cache);
@@ -100,6 +107,8 @@ static lv_font_t *make_font(const void *d1, size_t n1, const void *d2, size_t n2
     if (!a) return NULL;
     if (b) b->fallback = symbols;
     a->fallback = b ? b : symbols;
+    ttf_dsc = a->get_glyph_dsc;
+    a->get_glyph_dsc = dsc_apos;
     return a;
 }
 static int opt_bl_set;
@@ -387,13 +396,12 @@ void app_set_dldir(const char *rel)
     L("reglage : dossier de telechargement Jamendo = %s", opt_dldir);
 }
 long app_cover_bytes(void) { return dir_bytes(COVER_DIR); }          /* ce que limite le reglage « Cache des pochettes » */
-long app_cache_bytes(void) { return dir_bytes(COVER_DIR) + dir_bytes(THUMB_DIR) + dir_bytes(DATA_DIR "/radio") + dir_bytes(DATA_DIR "/mb"); }
+long app_cache_bytes(void) { return dir_bytes(COVER_DIR) + dir_bytes(THUMB_DIR) + dir_bytes(DATA_DIR "/radio"); }
 void app_cache_clear(void)
 {
     cover_clear();
     radio_logo_clear();
     jm_img_clear();
-    mb_cache_clear();
     L("cache d'images vide");
 }
 /* langue : les vues sont construites avec leurs textes, on enregistre et le programme se relance lui-meme */
@@ -481,6 +489,7 @@ static void usb_leave(void)
     usb_st = U_IDLE;
     ui_usb_mode(0);
     if (ok) {
+        ls_load(1);
         scan_start(scan_roots, n_scan_roots, ui_lib());
         ui_toast(tr("Carte SD rétablie, analyse…"));
     } else ui_toast(tr("Carte SD non montée"));
@@ -546,7 +555,7 @@ static void sd_event(unsigned ev)
     if (ev & EVT_SD_ADD) {
         L("SD : insertion");
         usleep(300000);
-        if (sd_mount() == 0) app_rescan(); else ui_toast(tr("Carte SD illisible"));
+        if (sd_mount() == 0) { ls_load(1); app_rescan(); } else ui_toast(tr("Carte SD illisible"));
     }
     if (ev & EVT_SD_REMOVE) {
         L("SD : retrait");
@@ -981,6 +990,7 @@ int main(int argc, char **argv)
     L("Tierce CF %s : plafond volume=%d (attenuation min), depart=%d, extinction=%d s, veille=%d min, rt=%d, etat %s", ui_version(), opt_cap, opt_start, opt_idle, sleep_min, opt_rt, ps.valid ? "restaure" : "absent");
     L("MemFree au demarrage : %ld Ko", kv_kb("/proc/meminfo", "MemFree:"));
     if (sd_present() && !sd_mounted()) sd_mount();
+    ls_load(sd_mounted());
 
     /* framebuffer */
     fbfd = open("/dev/fb0", O_RDWR);
@@ -1203,6 +1213,7 @@ int main(int argc, char **argv)
                 snprintf(seen_title, sizeof seen_title, "%s", s.path);
                 radio_hist_add(s.radio - 1, s.rsong == 1 ? s.artist : "", s.title);
             }
+            if (ls_tick(s.radio ? "" : s.path, s.state == AS_PLAYING && !s.radio, s.pos_ms, s.dur_ms)) ui_listened(s.path);
             nv_play_tick(s.path, s.state == AS_PLAYING && !s.radio, s.pos_ms, s.dur_ms);     /* ecoutes remontees a Navidrome */
             if (ui_get_tab() != pst.tab) save_req = 1;
             if ((save_req && now - last_save >= 1.0) || (s.state == AS_PLAYING && now - last_save >= 10.0)) persist(0);

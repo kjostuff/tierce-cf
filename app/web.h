@@ -36,6 +36,11 @@ int  web_held(void);
 int  web_is_live(void);
 /* telecharge un document entier (malloc, termine par un zero) ; NULL si echec ou plus grand que max */
 unsigned char *web_get(const char *url, size_t max, size_t *len, webcancel_t *c);
+/* meme chose par une connexion gardee ouverte (HTTP/1.1, un seul serveur, sans redirection) : pour un service lent a accepter les connexions.
+   Un seul fil par webkeep_t. web_keep_close(k, ms) : ferme si elle n'a pas servi depuis ms */
+typedef struct { web_t *w; unsigned used; } webkeep_t;
+unsigned char *web_get_keep(webkeep_t *k, const char *url, size_t max, size_t *len);
+void web_keep_close(webkeep_t *k, int idle_ms);
 /* requete SOAP (UPnP) : POST d'un corps XML, reponse entiere (meme regles que web_get) ; pas de TLS necessaire sur le reseau local */
 unsigned char *web_post(const char *url, const char *soap_action, const char *body, size_t max, size_t *len, webcancel_t *c);
 int web_last_status(void);          /* derniere reponse HTTP lue par ce fil : 0 si aucune (connexion ratee) */

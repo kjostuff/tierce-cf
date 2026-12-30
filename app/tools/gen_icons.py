@@ -189,7 +189,15 @@ def star(d):                             # radios les plus ecoutees
         pts.append((20 + r * math.cos(a), 21 - r * math.sin(a)))
     poly(d, pts, True, 2.4)
 
+def tag(d):                              # etiquette avec son trou
+    poly(d, [(8, 8), (20, 8), (33, 21), (21, 33), (8, 20)])
+    circ(d, 14.5, 14.5, 2.2, fill=True)
+
 # ---- liens des fiches d'artistes : traces SVG (remplissage « nonzero »), carte SD, autres artistes
+def bulb(d):                             # suggestions : une ampoule
+    d.arc(P(10.5, 6.5, 29.5, 25.5), 130, 410, fill=255, width=int(W * S))
+    line(d, [(13.9, 23.2), (16, 27.5)]); line(d, [(26.1, 23.2), (24, 27.5)])
+    line(d, [(16, 28), (24, 28)]); line(d, [(17.5, 32.5), (22.5, 32.5)])
 import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from brands import BRANDS
@@ -269,7 +277,7 @@ def others(d):
     d.arc(P(21, 9, 31, 19), -100, 100, fill=255, width=int(3 * S)); d.arc(P(17, 23, 36, 43), 270, 360, fill=255, width=int(3 * S))
 
 ICONS = [("R_JAM", globe), ("R_AU", wave), ("R_NET", network), ("R_ART", artist), ("R_ALB", album), ("R_GEN", genre), ("R_TIT", titre),
-         ("R_PL", playlist), ("R_NEW", added), ("R_HIST", played), ("R_DIR", folder), ("R_NAVI", home_server), ("RL_TOP", star)]
+         ("R_PL", playlist), ("R_NEW", added), ("R_HIST", played), ("R_DIR", folder), ("R_NAVI", home_server), ("RL_TOP", star), ("R_TAGS", tag), ("R_SUG", bulb)]
 SN = 30                                                  # titres des Reglages : plus petites, traits un peu epaissis
 SICONS = [("SI_GLOBE", globe), ("SI_WIFI", wifi), ("SI_SUN", sun), ("SI_HEAD", headphones), ("SI_BOOKS", books), ("SI_POWER", power),
           ("SI_GEAR", gear), ("SI_BATT", battery), ("SI_DEVICE", device), ("SI_FLASK", flask), ("SI_CHIP", chip),
@@ -283,7 +291,7 @@ out = ["/* icons.h : GENERE par tools/gen_icons.py : ne pas editer. Icones en A8
        "#ifndef ICONS_H", "#define ICONS_H", "#include <stdint.h>"]
 sheet = Image.new("RGB", (max(len(ICONS), len(SICONS)) * 48 * 3 + 8, 2 * 48 * 3 + 24), (0x1C, 0x1C, 0x1C))
 for row, (prefix, n, icons, thick, comment) in enumerate((
-        ("ICON", N, ICONS, 0, "menu de la bibliotheque : jamendo, audius, reseau, artistes, albums, genres, titres, playlists, ajoutes, joues, dossiers, navidrome, radios les plus ecoutees"),
+        ("ICON", N, ICONS, 0, "menu de la bibliotheque : jamendo, audius, reseau, artistes, albums, genres, titres, playlists, ajoutes, joues, dossiers, navidrome, radios les plus ecoutees, tags, suggestions"),
         ("SICON", SN, SICONS, 5, "titres des Reglages, dans l'ordre des SI_* de ui.c"))):
     out += [f"#define {prefix}_PX {n}", f"#define {prefix}_N {len(icons)}", f"/* {comment} */",
             f"static const uint8_t {prefix}_DATA[{prefix}_N][{prefix}_PX * {prefix}_PX] = {{"]
@@ -300,7 +308,7 @@ for row, (prefix, n, icons, thick, comment) in enumerate((
         sheet.paste(tile.resize((n * 3, n * 3), Image.NEAREST), (8 + i * 48 * 3, 12 + row * 48 * 3))
     out.append("};")
 BN = 24                                                  # liens des fiches d'artistes, dans l'ordre des BI_* de mb.h
-BICONS = [("BI_SITE", globe)] + [("BI_" + n.upper(), n) for n in BRANDS] + [("BI_CARD", sdcard), ("BI_OTHERS", others), ("BI_NAVI", home_server), ("BI_WAVE", wave)]
+BICONS = [("BI_SITE", globe)] + [("BI_" + n.upper(), n) for n in BRANDS] + [("BI_CARD", sdcard), ("BI_OTHERS", others), ("BI_NAVI", home_server), ("BI_WAVE", wave), ("BI_REFRESH", refresh)]
 out += [f"#define BICON_PX {BN}", f"#define BICON_N {len(BICONS)}", "static const uint8_t BICON_DATA[BICON_N][BICON_PX * BICON_PX] = {"]
 bsheet = Image.new("L", (len(BICONS) * 80, 80))
 for i, (name, fn) in enumerate(BICONS):

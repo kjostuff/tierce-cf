@@ -664,6 +664,8 @@ lib_t *lib_online(const otrack_t *v, int n)
         t->trackno = (uint16_t)v[i].trackno;
         t->year = (uint16_t)v[i].year;
         t->pad = (uint8_t)v[i].flags;
+        t->dir = sb_add(&b, v[i].style);
+        t->size = (uint32_t)v[i].plays;
         t->fmt = FMT_FLAC; t->ch = 2;
     }
     return partial_done(l, &b);
@@ -679,7 +681,7 @@ static void copy_track(lib_t *l, sbuf_t *b, int k, const lib_t *s, int i)
     t->album = sb_add(b, LS(s, o->album));
     t->aartist = sb_add(b, LS(s, o->aartist));
     t->genre = sb_add(b, LS(s, o->genre));
-    t->dir = 0;
+    t->dir = lib_is_online(LS(s, o->path)) ? sb_add(b, LS(s, o->dir)) : 0;
 }
 lib_t *lib_compose(const lib_t *a, const int *ia, int na, const lib_t *bb, const int *ib, int nb)
 {
@@ -711,6 +713,7 @@ int qtext_save(const char *file, const lib_t *l, const int *idx, const int *rank
             field(f, LS(l, t->title)); field(f, LS(l, t->artist)); field(f, LS(l, t->album));
             field(f, LS(l, t->genre)); field(f, LS(l, t->aartist));
             fprintf(f, "\t%u\t%u\t%u\t%u\t%u", t->dur_ms, t->mtime, t->trackno, t->year, t->pad);
+            field(f, LS(l, t->dir));
         }
         fputc('\n', f);
     }
@@ -731,10 +734,10 @@ lib_t *qtext_load(const char *file, lib_t *main, const char *cur, int *qpos, int
     int *rk = NULL, *loc = NULL;                       /* loc[i] >= 0 : piste locale ; sinon -1 - titre en ligne */
     otrack_t *on = NULL;
     while (nline < QTEXT_MAX && getline(&line, &cap, f) > 0) {
-        char *fld[12], *p = line;
+        char *fld[13], *p = line;
         int nf = 0;
         line[strcspn(line, "\n")] = 0;
-        while (nf < 12) {
+        while (nf < 13) {
             fld[nf++] = p;
             if (!(p = strchr(p, '\t'))) break;
             *p++ = 0;
@@ -755,6 +758,7 @@ lib_t *qtext_load(const char *file, lib_t *main, const char *cur, int *qpos, int
             o->dur_ms = (uint32_t)strtoul(fld[7], NULL, 10);
             o->album_id = (uint32_t)strtoul(fld[8], NULL, 10);
             o->trackno = atoi(fld[9]); o->year = atoi(fld[10]); o->flags = atoi(fld[11]);
+            o->style = nf > 12 ? fld[12] : NULL; o->plays = 0;
             keep[non] = line;
             line = NULL; cap = 0;
             where = -1 - non++;
@@ -1260,6 +1264,7 @@ static int pl_net_parse(const char *pre, const char *path, char *buf, size_t n, 
     int nf = 0;
     while (nf < 10) { f[nf++] = p; if (!(p = strchr(p, '\t'))) break; *p++ = 0; }
     if (nf < 10) return -1;
+    o->style = NULL; o->plays = 0;
     o->path = path; o->title = f[0]; o->artist = f[1]; o->album = f[2]; o->cover = f[3]; o->page = f[4];
     o->dur_ms = (uint32_t)strtoul(f[5], NULL, 10); o->album_id = (uint32_t)strtoul(f[6], NULL, 10);
     o->trackno = atoi(f[7]); o->year = atoi(f[8]); o->flags = atoi(f[9]);

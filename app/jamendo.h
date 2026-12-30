@@ -11,6 +11,7 @@ enum { JQ_POPULAR, JQ_NEW, JQ_GENRE, JQ_PLAYLISTS, JQ_ARTISTS, JQ_ALBUMS, JQ_TOP
        JQ_NV_ARTISTS, JQ_NV_ARTIST, JQ_NV_ALBUMS, JQ_NV_NEW, JQ_NV_PLAYED, JQ_NV_RANDOM, JQ_NV_ALBUM, JQ_NV_PLAYLISTS,
        JQ_NV_PLAYLIST, JQ_NV_STARRED, JQ_NV_SEARCH,
        JQ_NV_GENRES, JQ_NV_GENRE,                       /* genres du serveur (nom dans name), puis albums d'un genre (nom dans tag) */
+       JQ_NV_SONGS,                                     /* titres d'un genre tires au sort (nom du genre dans tag) */
        JQ_NV_MIX };                                     /* Mix : titres proches d'un titre (son identifiant dans tag) */
 enum { JS_LOADING = 1, JS_OK, JS_OFFLINE, JS_ERR, JS_NOKEY };
 #define JM_BATCH 50                          /* elements demandes d'un coup */
@@ -23,9 +24,10 @@ enum { JS_LOADING = 1, JS_OK, JS_OFFLINE, JS_ERR, JS_NOKEY };
 #define NV_TRACKS_MAX 500                    /* titres d'une playlist ou des favoris */
 #define NV_ALB_BATCH 100
 #define NV_SEARCH_BATCH 40
+#define NV_SONGS_N 60
 #define NV_MIX_N 100                         /* titres demandes pour un Mix, comme le lecteur web de Navidrome */
 
-typedef struct { uint32_t id; char name[96], sub[72], img[128], sid[44]; } jitem_t;      /* album, artiste ou liste ; sid : Navidrome */
+typedef struct { uint32_t id; char name[96], sub[72], img[128], sid[44]; short nt, year; } jitem_t;      /* album, artiste ou liste ; sid, nt (titres ; albums d'un genre), year : Navidrome */
 typedef struct {
     int kind;
     uint32_t id;                             /* album, artiste ou liste ouverte */
@@ -44,7 +46,7 @@ static inline int jq_is_album(int kind) { return kind == JQ_ALBUM || kind == JQ_
 static inline int jq_is_artists(int kind) { return kind == JQ_ARTISTS || kind == JQ_NV_ARTISTS; }
 static inline int jq_is_playlists(int kind) { return kind == JQ_PLAYLISTS || kind == JQ_NV_PLAYLISTS; }
 static inline int jq_is_tracks(int kind) { return kind == JQ_POPULAR || kind == JQ_GENRE || kind == JQ_TOP || kind == JQ_ALBUM || kind == JQ_PLAYLIST || kind == JQ_SEARCH || jq_is_au(kind)
-                                                  || kind == JQ_NV_ALBUM || kind == JQ_NV_PLAYLIST || kind == JQ_NV_STARRED || kind == JQ_NV_SEARCH || kind == JQ_NV_MIX; }
+                                                  || kind == JQ_NV_ALBUM || kind == JQ_NV_PLAYLIST || kind == JQ_NV_STARRED || kind == JQ_NV_SEARCH || kind == JQ_NV_SONGS || kind == JQ_NV_MIX; }
 static inline int jq_child(int kind)                      /* page ouverte en touchant une ligne d'une page de fiches */
 {
     if (jq_is_nv(kind)) return kind == JQ_NV_GENRES ? JQ_NV_GENRE : kind == JQ_NV_ARTISTS ? JQ_NV_ARTIST : kind == JQ_NV_PLAYLISTS ? JQ_NV_PLAYLIST : JQ_NV_ALBUM;

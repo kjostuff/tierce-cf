@@ -31,6 +31,8 @@ static void src_tick(void)
 static void src_changed(void)
 {
     jm_forget(-1);
+    na_forget(); mb_nv_reset(); xa_clear(); sg_reset();        /* ce que Navidrome avait ajoute aux pages */
+    if (sr_hidden(sr_filter)) sr_filter = SF_ALL;
     memset(tab_scroll, 0, sizeof tab_scroll);
     set_root(0);
     src_refresh();

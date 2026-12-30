@@ -22,7 +22,7 @@ static dpage_t *nw_cur(void)
 }
 static void nw_push(int srv, const char *oid, const char *title)
 {
-    if (depth >= 7) return;
+    if (!stk_room()) return;
     stk[depth].scroll = lv_obj_get_scroll_y(vl.obj);
     depth++;
     model_t *m = &stk[depth];
@@ -163,18 +163,9 @@ static void nw_click(int i)
 }
 static void nw_track_sheet(const lib_t *l, int i)
 {
-    const track_t *t = &l->tr[i];
-    int *a = malloc(sizeof(int));
-    if (!a) return;
-    *a = i;
-    cx_set((lib_t *)l, a, 1, LS(l, t->title));
-    int have = dl_state(l, i);
-    gc_t it[5] = {{IC_PLAY, tr("Lire"), S_PLAY, 0, 0}, {IC_NEXT, tr("Lire ensuite"), S_NEXT, 0, 0}, {IC_END, tr("En dernier"), S_END, 0, 0},
-                  {have == 2 ? LV_SYMBOL_OK : LV_SYMBOL_DOWNLOAD, have == 2 ? tr("Sur la carte") : have ? tr("En cours") : tr("Télécharger"), S_JM_DL, 0, have},
-                  {IC_ADD, tr("Playlist…"), S_TOPL, 0, 0}};
     char sub[128];
-    snprintf(sub, sizeof sub, "%s · %s", nm(LS(l, t->artist)), nw_fmt(LS(l, t->path)));
-    sheet_open(LS(l, t->title), sub, it, 5);
+    snprintf(sub, sizeof sub, "%s · %s", nm(LS(l, l->tr[i].artist)), nw_fmt(LS(l, l->tr[i].path)));
+    track_sheet((lib_t *)l, i, sub, -1);
 }
 static void nw_act(int i, int which)
 {

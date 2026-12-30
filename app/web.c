@@ -128,6 +128,8 @@ void web_close(web_t *w)
 
 int (*web_route)(const char *host, const char *port, int timeout_ms, const volatile int *stop);
 
+/* mesure le 2026-12-30 : MusicBrainz, charge, met 4 a 21 s a accepter une connexion, puis repond en moins de 1,5 s */
+static int io_s(const char *host) { return !strcasecmp(host, "musicbrainz.org") || !strcasecmp(host, "coverartarchive.org") ? 30 : IO_TIMEOUT_S; }
 /* connexion avec delai borne (le delai par defaut du noyau depasse la minute) */
 static int tcp_connect(const char *host, const char *port, webcancel_t *c)
 {
@@ -155,10 +157,10 @@ static int tcp_connect(const char *host, const char *port, webcancel_t *c)
         if (!err) {
             struct pollfd pf = {fd, POLLOUT, 0};
             socklen_t sl = sizeof err;
-            if (poll(&pf, 1, IO_TIMEOUT_S * 1000) != 1 || getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &sl)) err = ETIMEDOUT;
+            if (poll(&pf, 1, io_s(host) * 1000) != 1 || getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &sl)) err = ETIMEDOUT;
         }
         if (!err) {
-            struct timeval tv = {IO_TIMEOUT_S, 0};
+            struct timeval tv = {io_s(host), 0};
             fcntl(fd, F_SETFL, fl);
             setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
             setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
@@ -353,6 +355,85 @@ unsigned char *web_get(const char *url, size_t max, size_t *len, webcancel_t *c)
     web_t *w = web_open(url, 0, 0, &r, c);
     if (!w) return NULL;
     return read_all(w, &r, max, len);
+}
+void web_keep_close(webkeep_t *k, int idle_ms)
+{
+    if (k->w && now_ms() - k->used >= (unsigned)idle_ms) { web_close(k->w); k->w = NULL; }
+}
+/* n octets du corps ajoutes a *b (agrandi au besoin) ; 0 si tout est la */
+static int body_add(web_t *w, unsigned char **b, size_t *have, size_t n, size_t max)
+{
+    if (n > max || *have + n > max) return -1;
+    unsigned char *v = realloc(*b, *have + n + 1);
+    if (!v) return -1;
+    *b = v;
+    while (n) {
+        int k = web_read(w, v + *have, (int)n);
+        if (k <= 0) return -1;
+        *have += (size_t)k; n -= (size_t)k;
+    }
+    v[*have] = 0;
+    return 0;
+}
+unsigned char *web_get_keep(webkeep_t *k, const char *url, size_t max, size_t *len)
+{
+    char host[256], line[1100];
+    last_status = 0;
+    if (strncasecmp(url, "https://", 8)) return NULL;
+    const char *p = url + 8, *path = p + strcspn(p, "/?#");
+    snprintf(host, sizeof host, "%.*s", (int)(path - p), p);
+    web_keep_close(k, 13000);                                    /* le serveur ferme au bout de 15 s */
+    for (;;) {
+        int again = k->w != NULL;                                /* connexion deja servie : le serveur a pu la fermer entre-temps */
+        if (!k->w && !(k->w = connect_to(host, "443", 1, NULL))) return NULL;
+        web_t *w = k->w;
+        char req[1400];
+        int n = snprintf(req, sizeof req, "GET %s%.*s HTTP/1.1\r\nHost: %s\r\nUser-Agent: %s\r\n\r\n",
+                         *path == '/' ? "" : "/", (int)strcspn(path, "#"), path, host, !strcasecmp(host, "musicbrainz.org") ? WEB_UA_MB : WEB_UA);
+        if (n >= (int)sizeof req) return NULL;
+        if (raw_write(w, req, n) || read_line(w, line, sizeof line) < 0) {
+            web_keep_close(k, 0);
+            if (again) continue;
+            return NULL;
+        }
+        const char *sp = strchr(line, ' ');
+        int st = sp ? atoi(sp + 1) : 0, chunked = 0, shut = !strncmp(line, "HTTP/1.0", 8), bad = 0;
+        long long length = -1;
+        for (int i = 0;; i++) {
+            int l = read_line(w, line, sizeof line);
+            if (l < 0 || i > 80) { bad = 1; break; }
+            if (!l) break;
+            char *v = strchr(line, ':');
+            if (!v) continue;
+            *v++ = 0;
+            while (*v == ' ') v++;
+            if (!strcasecmp(line, "content-length")) length = atoll(v);
+            else if (!strcasecmp(line, "transfer-encoding")) chunked = !strcasecmp(v, "chunked");
+            else if (!strcasecmp(line, "connection")) shut |= !strcasecmp(v, "close");
+        }
+        unsigned char *b = NULL;
+        size_t have = 0;
+        if (!bad && chunked)
+            for (;;) {
+                char *end;
+                if (read_line(w, line, sizeof line) <= 0) { bad = 1; break; }
+                unsigned long c = strtoul(line, &end, 16);
+                if (end == line || (c && body_add(w, &b, &have, c, max))) { bad = 1; break; }
+                if (c) { if (read_line(w, line, sizeof line) != 0) { bad = 1; break; } continue; }
+                int l, i = 0;
+                while ((l = read_line(w, line, sizeof line)) > 0 && ++i < 20) {}
+                bad = l != 0;
+                break;
+            }
+        else if (!bad) bad = length < 0 || body_add(w, &b, &have, (size_t)length, max);
+        last_status = st;
+        k->used = now_ms();
+        if (bad || shut) web_keep_close(k, 0);
+        if (st != 200) L("web : %s repond %d", host, st);
+        if (bad || st != 200) { free(b); return NULL; }
+        if (len) *len = have;
+        return b;
+    }
 }
 unsigned char *web_post(const char *url, const char *soap_action, const char *body, size_t max, size_t *len, webcancel_t *c)
 {

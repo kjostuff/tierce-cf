@@ -53,8 +53,7 @@ static const char *jm_src_name(int kind) { return jq_is_nv(kind) ? "Navidrome" :
 static const char *trk_src(const char *path) { return path[0] == 'n' ? "Navidrome" : path[0] == 'a' ? "Audius" : "Jamendo"; }
 
 /* action en attente de la liste des titres d'un album ou d'une playlist */
-enum { JA_NONE, JA_PLAY, JA_NEXT, JA_END, JA_DL, JA_PL };
-static struct { int act, kind; uint32_t id; char tag[48]; } jm_pend;
+static struct { int act, kind; uint32_t id, t0; char tag[48]; } jm_pend;
 static struct { int kind; uint32_t id; char tag[48], name[96]; } jm_sel;             /* cible de la feuille d'un album ou d'une liste */
 
 static unsigned jm_img_seen;
@@ -68,7 +67,7 @@ static jpage_t *jm_cur(void)
 }
 static void jm_push(int kind, int jkind, uint32_t id, const char *tag, const char *title)
 {
-    if (depth >= 7) return;
+    if (!stk_room()) return;
     stk[depth].scroll = lv_obj_get_scroll_y(vl.obj);
     depth++;
     model_t *m = &stk[depth];
@@ -97,9 +96,9 @@ static int jm_loaded(const model_t *m)                     /* des titres sont la
     jpage_t *p = jm_peek(m->arg, m->jid, m->jtag);
     return p && p->n > 0;
 }
-static int jm_playall(const model_t *m) { return nw_view(m->kind) ? nw_playall(m) : mb_view(m->kind) ? mb_playall(m) : m->kind == M_JM_PAGE && jq_is_tracks(m->arg) && jm_loaded(m); }
+static int jm_playall(const model_t *m) { return nw_view(m->kind) ? nw_playall(m) : mb_view(m->kind) ? mb_playall(m) : m->kind == M_JM_PAGE && jq_is_tracks(m->arg) && !jq_is_album(m->arg) && jm_loaded(m); }
 static int jm_has_sort(const model_t *m) { return m->kind == M_JM_PAGE && jm_sort_n(m->arg) > 0; }
-static int jm_has_dlbtn(const model_t *m) { return m->kind == M_JM_PAGE && (m->arg == JQ_ALBUM || m->arg == JQ_PLAYLIST || m->arg == JQ_NV_ALBUM
+static int jm_has_dlbtn(const model_t *m) { return m->kind == M_JM_PAGE && (m->arg == JQ_PLAYLIST
     || m->arg == JQ_NV_PLAYLIST || m->arg == JQ_NV_STARRED) && jm_loaded(m); }
 
 static void jm_sub(const model_t *m, char *o, size_t n)
@@ -171,9 +170,15 @@ static void jm_fill(vlist_t *v, int slot, int i)
             snprintf(a, sizeof a, "%s", p->more == 2 ? tr("Chargement…") : tr("Voir plus"));
         } else if (p && jq_is_tracks(m->arg) && p->lib) {
             const track_t *t = &p->lib->tr[i];
-            if (jq_is_album(m->arg) && t->trackno) snprintf(a, sizeof a, "%02d  %s", t->trackno, LS(p->lib, t->title));
-            else snprintf(a, sizeof a, "%s", LS(p->lib, t->title));
-            if (jq_is_album(m->arg) || !*LS(p->lib, t->album)) snprintf(b, sizeof b, "%s", nm(LS(p->lib, t->artist)));
+            snprintf(a, sizeof a, "%s", LS(p->lib, t->title));
+            if (jq_is_album(m->arg)) {
+                const char *who = LS(p->lib, t->artist);
+                playing = cur.path[0] && !strcmp(cur.path, LS(p->lib, t->path));
+                row_set(v->row[slot], a, fold_cmp(who, LS(p->lib, p->lib->tr[0].artist)) ? who : "", "", playing);
+                row_mark(v, slot, m->arg == JQ_NV_ALBUM ? BI_NAVI : BI_SITE, MARK_X);
+                return;
+            }
+            if (!*LS(p->lib, t->album)) snprintf(b, sizeof b, "%s", nm(LS(p->lib, t->artist)));
             else snprintf(b, sizeof b, "%s - %s", nm(LS(p->lib, t->artist)), LS(p->lib, t->album));
             if (t->dur_ms) fmt_dur(c, sizeof c, t->dur_ms);
             playing = cur.path[0] && !strcmp(cur.path, LS(p->lib, t->path));
@@ -187,7 +192,7 @@ static void jm_fill(vlist_t *v, int slot, int i)
 static int jm_rz(int i)
 {
     if (nw_view(stk[depth].kind)) return nw_rz(i);
-    if (mb_view(stk[depth].kind)) return RZ_NONE;
+    if (mb_view(stk[depth].kind)) return mb_rz(i);
     const model_t *m = &stk[depth];
     jpage_t *p = jm_cur();
     if (!p || i >= p->n) return RZ_NONE;
@@ -292,7 +297,7 @@ static void jm_with_tracks(int act, int kind, uint32_t id, const char *tag)
     jpage_t *p = jm_page(kind, id, tag);
     if (p->state == JS_OK) { jm_do(act, p); return; }
     if (p->state != JS_LOADING) jm_retry(kind, id, tag);
-    jm_pend.act = act; jm_pend.kind = kind; jm_pend.id = id;
+    jm_pend.act = act; jm_pend.kind = kind; jm_pend.id = id; jm_pend.t0 = lv_tick_get();
     snprintf(jm_pend.tag, sizeof jm_pend.tag, "%s", tag);
     ui_toast(tr("Un instant…"));
 }
@@ -326,79 +331,22 @@ static void jm_click(int i)
     }
     if (jq_is_tracks(m->arg)) { if (p->lib) { jm_hint_page(m, p); audio_play_queue(p->lib, p->idx, p->n, i); } return; }
     jitem_t it = p->it[i];                                        /* copie : la nouvelle page peut chasser celle-ci */
+    if (m->arg == JQ_NV_ARTISTS) { mb_push(MB_FIND, "", it.name, "", 0); return; }      /* un artiste n'a qu'une page : ses albums du serveur y sont */
     jm_push(M_JM_PAGE, jq_child(m->arg), it.id, m->arg == JQ_NV_GENRES ? it.name : it.sid, it.name);      /* un genre est designe par son nom */
 }
-/* ---- Mix : le titre choisi joue, et la suite de la file est remplacee par des titres proches (Navidrome) */
-static struct { int wait; char path[64]; uint32_t t0; } mix;
-static int mix_can(const lib_t *l, int i) { return !strncmp(LS(l, l->tr[i].path), "nv:", 3) && strlen(LS(l, l->tr[i].path)) > 5; }
-static void mix_start(const lib_t *l, int i)
-{
-    if (!mix_can(l, i)) return;
-    snprintf(mix.path, sizeof mix.path, "%s", LS(l, l->tr[i].path));
-    if (cur.radio || cur.state == AS_IDLE || strcmp(cur.path, mix.path)) audio_play_queue((lib_t *)l, &i, 1, 0);
-    jm_pend.act = JA_NONE;                           /* une seule attente a la fois */
-    jm_forget(JQ_NV_MIX);                            /* toujours un nouveau tirage */
-    jm_page(JQ_NV_MIX, 0, mix.path + 5);
-    mix.wait = 1;
-    mix.t0 = lv_tick_get();
-    ui_toast(tr("Un instant…"));
-}
-static void mix_tick(void)
-{
-    if (!mix.wait) return;
-    jpage_t *p = jm_peek(JQ_NV_MIX, 0, mix.path + 5);
-    int late = lv_tick_elaps(mix.t0) > 20000;
-    if (!p || p->state == JS_LOADING) {
-        if (!late) { if (!jm_busy()) jm_page(JQ_NV_MIX, 0, mix.path + 5); return; }    /* demande chassee par une autre page : repartie */
-    }
-    if (!p || p->state != JS_OK) {
-        mix.wait = 0;
-        ui_toast(p && p->state == JS_OFFLINE ? tr("Hors ligne") : tr("Navidrome ne répond pas"));
-        return;
-    }
-    if (cur.radio || strcmp(cur.path, mix.path)) {   /* pas encore demarre, ou l'ecoute est passee a autre chose */
-        if (lv_tick_elaps(mix.t0) > 8000) mix.wait = 0;
-        return;
-    }
-    mix.wait = 0;
-    int *a = p->lib && p->n ? malloc(sizeof(int) * p->n) : NULL, n = 0;
-    for (int k = 0; a && k < p->n; k++)
-        if (strcmp(LS(p->lib, p->lib->tr[p->idx[k]].path), mix.path)) a[n++] = p->idx[k];
-    if (n) {
-        char b[64];
-        audio_queue_clear_next();
-        audio_queue_add(p->lib, a, n, 0);
-        snprintf(b, sizeof b, trc(n, "Mix : %d titre à suivre", "Mix : %d titres à suivre"), n);
-        ui_toast(b);
-    } else ui_toast(tr("Aucun titre proche trouvé"));
-    free(a);
-}
-static void np_mix(void)
-{
-    const track_t *t = np_online();                  /* NULL si la file ne correspond pas au titre affiche */
-    if (t) mix_start(q_lib, q_idx[cur.qpos]);
-}
-static void np_mix_refresh(void) { vis(n_mix, !cur.radio && !strncmp(cur.path, "nv:", 3)); }
-
 static void jm_track_sheet(const lib_t *l, int i)
 {
     const track_t *t = &l->tr[i];
-    int *a = malloc(sizeof(int));
-    if (!a) return;
-    *a = i;
-    cx_set((lib_t *)l, a, 1, LS(l, t->title));
-    int have = dl_state(l, i);
-    gc_t it[6] = {{IC_PLAY, tr("Lire"), S_PLAY, 0, 0}, {IC_NEXT, tr("Lire ensuite"), S_NEXT, 0, 0}, {IC_END, tr("En dernier"), S_END, 0, 0},
-                  {have == 2 ? LV_SYMBOL_OK : LV_SYMBOL_DOWNLOAD, have == 2 ? tr("Sur la carte") : have ? tr("En cours") : tr("Télécharger"),
-                   S_JM_DL, 0, !(t->pad & TRF_DL) || have}};
-    int nit = 4;
-    const char *path = LS(l, t->path);
-    if (path[0] == 'n') it[nit++] = (gc_t){IC_ADD, tr("Playlist…"), S_TOPL, 0, 0};
-    if (mix_can(l, i)) it[nit++] = (gc_t){LV_SYMBOL_SHUFFLE, "Mix", S_MIX, 0, 0};
-    if (nit < 6) { mb_sel_set(LS(l, t->artist), path[0] == 'a' ? "" : LS(l, t->album)); it[nit++] = mb_cell(); }
     char sub[128];
-    snprintf(sub, sizeof sub, "%s · %s%s", nm(LS(l, t->artist)), trk_src(path), t->pad & TRF_DL ? "" : tr(" · écoute seulement"));
-    sheet_open(LS(l, t->title), sub, it, nit);
+    snprintf(sub, sizeof sub, "%s · %s%s", nm(LS(l, t->artist)), trk_src(LS(l, t->path)), t->pad & TRF_DL ? "" : tr(" · écoute seulement"));
+    track_sheet((lib_t *)l, i, sub, -1);
+}
+static void jm_artist_sheet(const char *name)                    /* appui long sur un artiste en ligne */
+{
+    mb_sel_set(name, "");
+    gc_t c = mb_cell();
+    cx_clear();
+    sheet_open(name, tr("Artiste"), &c, 1);
 }
 static void jm_album_sheet(uint32_t id, const char *tag, const char *name, const char *sub)       /* album ou playlist : kind de jm_sel a regler apres */
 {
@@ -430,10 +378,7 @@ static void jm_act(int i, int which)
         return;
     }
     if (jq_is_artists(m->arg) && p->it && (which == RA_HOLD || which == RA_DOTS)) {      /* appui long sur un artiste */
-        mb_sel_set(p->it[i].name, "");
-        gc_t c = mb_cell();
-        cx_clear();
-        sheet_open(p->it[i].name, tr("Artiste"), &c, 1);
+        jm_artist_sheet(p->it[i].name);
         return;
     }
     if (jq_is_artists(m->arg) || m->arg == JQ_NV_GENRES) return;
@@ -539,16 +484,19 @@ static void dl_pill_refresh(void)
     }
 }
 
+static void jm_info_cb(lv_event_t *e) { (void)e; mb_open(stk[depth].title, ""); }
 static void jm_build(void)
 {
     l_load = loader_build(scr_lib, LIB_TOP1 + 108);
     lv_obj_add_flag(l_empty, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_ext_click_area(l_empty, 30);
     lv_obj_add_event_cb(l_empty, jm_retry_cb, LV_EVENT_CLICKED, NULL);
-    lv_obj_t *pb = ring_btn(scr_lib, SW - 12 - 104 - 8 - 48, 84, LV_SYMBOL_DOWNLOAD, f20, act_cb, (void *)(intptr_t)A_JM_DL);
+    lv_obj_t *pb = ring_btn(scr_lib, SW - 12 - PA_W - 8 - 48, 84, LV_SYMBOL_DOWNLOAD, f20, act_cb, (void *)(intptr_t)A_JM_DL);
     l_dl_btn = lv_obj_get_parent(pb);
     lv_obj_add_flag(l_dl_btn, LV_OBJ_FLAG_HIDDEN);
-    l_sort_chip = sort_btn(scr_lib, SW - 12 - 104 - 8 - 40, 92);      /* a gauche de « Tout lire » ; place par top_refresh */
+    l_info_btn = lv_obj_get_parent(ring_btn(scr_lib, SW - 12 - 48, 84, "i", f20, jm_info_cb, NULL));      /* artiste Jamendo : sa fiche */
+    lv_obj_add_flag(l_info_btn, LV_OBJ_FLAG_HIDDEN);
+    l_sort_chip = sort_btn(scr_lib, SW - 12 - PA_W - 8 - 40, 92);      /* a gauche de « Tout lire » ; place par top_refresh */
     l_dlp = fbox(scr_lib, SW / 2 - 90, NAV_Y - 40, 180, 34, F_SFHI, 17);
     lv_obj_add_flag(l_dlp, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_event_cb(l_dlp, dl_pill_cb, LV_EVENT_CLICKED, NULL);
@@ -566,10 +514,17 @@ static void jm_tick(void)
     mb_nv_tick();
     if (mb_poll() && mb_view(m->kind)) { m->scroll = lv_obj_get_scroll_y(vl.obj); model_show(); }
     if (dn_poll() && nw_view(m->kind)) { m->scroll = lv_obj_get_scroll_y(vl.obj); model_show(); }
+    int got, miss, e = mb_scan_ended(&got, &miss);
+    if (e) ui_toast(e == MS_OFFLINE || e == MS_ERR ? mb_why(e) : trc(got, "%d fiche récupérée", "%d fiches récupérées"));
+    if ((e = mb_refresh_failed())) ui_toast(mb_why(e));
+    if (m->arg == MB_TAGS && mb_view(m->kind) && act == scr_lib && tg.rev != mb_rev()) { m->scroll = lv_obj_get_scroll_y(vl.obj); model_show(); }
     mix_tick();
+    sg_tick();
     if (jm_pend.act) {
         jpage_t *p = jm_peek(jm_pend.kind, jm_pend.id, jm_pend.tag);
-        if (!p || p->state != JS_LOADING) {
+        int late = lv_tick_elaps(jm_pend.t0) > 20000;
+        if ((!p || p->state == JS_LOADING) && !late && !jm_busy()) p = jm_page(jm_pend.kind, jm_pend.id, jm_pend.tag);     /* chassee par une autre demande */
+        if (late || !p || p->state != JS_LOADING) {
             int a = jm_pend.act;
             jm_pend.act = JA_NONE;
             if (p && p->state == JS_OK) jm_do(a, p);
@@ -580,7 +535,8 @@ static void jm_tick(void)
     else loader_show(l_load, 0);
     if (jm_img_rev() != jm_img_seen) {                        /* une image vient d'arriver */
         jm_img_seen = jm_img_rev();
-        if (act == scr_lib && (m->kind == M_JM_PAGE || mb_view(m->kind))) { mb_mid_show(); vl_update(&vl, 1); }
+        if (act == scr_lib) mb_mid_show();
+        if (act == scr_lib && (m->kind == M_JM_PAGE || mb_view(m->kind))) vl_update(&vl, 1);
         else if (act == scr_home && !cur.radio) vl_update(&vq, 1);
         if (!cur.radio && lib_is_online(cur.path)) jm_cover_show();
     } else if (!jm_art_shown && app_screen_on() && !cur.radio && lib_is_online(cur.path)) {

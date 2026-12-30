@@ -14,21 +14,21 @@
 #include <pthread.h>
 #include <time.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 
 #ifndef MB_DIR
 #define MB_DIR DATA_DIR "/mb"
 #endif
 #define API "https://musicbrainz.org/ws/2/"
 #define CHOICES MB_DIR "/choix"
+#define F_DIR MB_DIR "/f"
+#define SPARE (2 << 20)                  /* place laissee libre sur /data : au-dela, une page n'est plus gardee */
 #define DOC_MAX (500 * 1024)
-#define KEEP_MAX (96 * 1024)             /* reponse plus grosse : pas gardee */
-#define CACHE_MAX (2 * 1024 * 1024)
-#define CACHE_DAYS 30
-#define TRIES 7
+#define TRIES 10
 #ifndef GAP_MS
 #define GAP_MS 1100
 #endif
-#define NPAGES 4
+#define NPAGES 6
 #define GROUPS_MAX 300                   /* albums d'un artiste : trois demandes de 100 */
 
 typedef struct { int kind; char key[MB_KEY], album[96]; } job_t;
@@ -38,7 +38,8 @@ static job_t job;
 static int job_pending, job_active, started, done_ready;
 static unsigned gen;                     /* change a chaque nouvelle demande : l'ancienne s'arrete */
 static mbpage_t done;
-static webcancel_t cancel = {0, -1};
+static webcancel_t cancel = {0, -1};     /* documents annexes ; une demande a MusicBrainz n'est pas coupee : la connexion, longue a obtenir, sert a la suivante */
+static webkeep_t keep;                   /* fil de travail seulement */
 
 static int64_t now_ms(void)
 {
@@ -100,63 +101,156 @@ static void term(char *u, size_t n, const char *field, const char *s)
     snprintf(u + l, n - l, "%%22");
 }
 
-/* ------------------------------------------------------------------ reponses gardees */
-static void doc_name(const char *url, char *out, size_t n)
+/* ------------------------------------------------------------------ pages gardees */
+static mbrow_t *row(mbpage_t *p, int type)
 {
-    uint64_t h = 14695981039346656037ull;
-    for (const char *p = url; *p; p++) h = (h ^ (unsigned char)*p) * 1099511628211ull;
-    snprintf(out, n, MB_DIR "/%08x%08x.json", (unsigned)(h >> 32), (unsigned)h);
+    if (p->n >= MB_ROWS_MAX) return NULL;
+    mbrow_t *r = &p->row[p->n++];
+    memset(r, 0, sizeof *r);
+    r->type = type;
+    r->ord = p->n;
+    return r;
 }
-static char *doc_read(const char *file, int *fresh)
+static unsigned g_rev = 1;               /* une fiche a ete gardee (sous mx) */
+static void f_name(int kind, const char *key, char *out, size_t n)
 {
+    char k[MB_KEY];
+    uint64_t h = 14695981039346656037ull ^ (unsigned)kind;
+    snprintf(k, sizeof k, "%s", key);
+    if (kind == MB_FIND) { plain(k); main_artist(k); }
+    for (const char *p = k; *p; p++) h = (h ^ (unsigned char)(*p >= 'A' && *p <= 'Z' ? *p + 32 : *p)) * 1099511628211ull;
+    snprintf(out, n, F_DIR "/%08x%08x", (unsigned)(h >> 32), (unsigned)h);
+}
+#ifdef MB_TEST
+void mb_test_name(int kind, const char *key, char *out, size_t n) { f_name(kind, key, out, n); }
+#endif
+static void put(FILE *f, const char *s, int end)         /* un champ : ni tabulation ni saut de ligne */
+{
+    for (; *s; s++) fputc((unsigned char)*s < 32 ? ' ' : *s, f);
+    fputc(end, f);
+}
+#define F_HEAD "TCF1"
+static void f_write(const mbpage_t *p)
+{
+    char file[200];
+    struct statvfs v;
+    mkdir(MB_DIR, 0700);
+    mkdir(F_DIR, 0700);
+    if (statvfs(F_DIR, &v) || (unsigned long long)v.f_bavail * v.f_frsize < SPARE) { L("musicbrainz : /data plein, page non gardee"); return; }
+    f_name(p->kind, p->key, file, sizeof file);
+    FILE *f = fopen(F_DIR "/part", "wb");
+    if (!f) return;
+    fprintf(f, F_HEAD "\t%d\t%d\t%d\n", p->kind, p->isartist, p->others);
+    fputs("A\t", f); put(f, p->artist, '\n');
+    for (int k = 0; k < 4 && p->genre[k][0]; k++) { fputs("G\t", f); put(f, p->genre[k], '\n'); }
+    if (p->desc[0]) { fputs("D\t", f); put(f, p->desc, '\n'); }
+    for (int k = 0; k < p->nlink; k++) { fprintf(f, "L\t%d\t", p->link[k].icon); put(f, p->link[k].url, '\n'); }
+    if (p->rg[0]) { fputs("R\t", f); put(f, p->rg, '\t'); put(f, p->date, '\t'); put(f, p->label, '\n'); }
+    for (int i = 0; i < p->n; i++) {
+        const mbrow_t *r = &p->row[i];
+        fprintf(f, "%d\t%u\t", r->type, r->ms);
+        put(f, r->a, '\t'); put(f, r->b, '\t'); put(f, r->id, '\n');
+    }
+    fputs("E\n", f);                                     /* fin : un fichier coupe n'est pas repris */
+    int ok = !ferror(f);
+    ok = fclose(f) == 0 && ok;
+    if (!ok || rename(F_DIR "/part", file)) { unlink(F_DIR "/part"); return; }
+    if (p->kind != MB_FIND) return;
+    pthread_mutex_lock(&mx);
+    g_rev++;
+    pthread_mutex_unlock(&mx);
+}
+/* champ suivant d'une ligne coupee aux tabulations ; jamais NULL */
+static char *field(char **s) { char *t = strsep(s, "\t"); return t ? t : (char *)""; }
+static void cover_of(mbrow_t *r) { snprintf(r->url, sizeof r->url, "https://coverartarchive.org/release-group/%s/front-250", r->id); }
+/* lit une page gardee dans p (kind et key deja la) ; head : sans les lignes. Renvoie 1 si elle existe et est entiere */
+static int f_read(mbpage_t *p, int head)
+{
+    char file[200], l[1200];
+    int ok = 0, first = 1;
+    f_name(p->kind, p->key, file, sizeof file);
     FILE *f = fopen(file, "rb");
-    struct stat st;
-    char *b = NULL;
-    if (!f) return NULL;
-    if (!fstat(fileno(f), &st) && st.st_size > 0 && st.st_size <= KEEP_MAX && (b = malloc((size_t)st.st_size + 1))) {
-        if (fread(b, 1, (size_t)st.st_size, f) == (size_t)st.st_size) {
-            b[st.st_size] = 0;
-            *fresh = time(NULL) - st.st_mtime < CACHE_DAYS * 86400;
-        } else { free(b); b = NULL; }
+    if (!f) return 0;
+    mbrow_t *v = head ? NULL : malloc(sizeof *v * MB_ROWS_MAX);
+    p->n = p->nlink = 0;
+    p->row = v;
+    while ((head || v) && !ok && fgets(l, sizeof l, f)) {
+        char *s = l, *t;
+        l[strcspn(l, "\n")] = 0;
+        t = field(&s);
+        if (first) {
+            if (strcmp(t, F_HEAD) || atoi(field(&s)) != p->kind) break;
+            p->isartist = atoi(field(&s)) != 0;
+            p->others = atoi(field(&s)) != 0;
+            first = 0;
+        } else if (*t == 'A') snprintf(p->artist, sizeof p->artist, "%s", field(&s));
+        else if (*t == 'G') { int k = 0; while (k < 4 && p->genre[k][0]) k++; if (k < 4) snprintf(p->genre[k], sizeof p->genre[k], "%s", field(&s)); }
+        else if (*t == 'E' || (head && *t != 'D')) ok = 1;
+        else if (*t == 'D') snprintf(p->desc, sizeof p->desc, "%s", field(&s));
+        else if (*t == 'L') {
+            int ic = atoi(field(&s));
+            if (p->nlink >= MB_LINKS || ic < 0 || ic >= BI_CARD) continue;
+            p->link[p->nlink].icon = ic;
+            snprintf(p->link[p->nlink++].url, sizeof p->link[0].url, "%s", field(&s));
+        } else if (*t == 'R') {
+            snprintf(p->rg, sizeof p->rg, "%s", field(&s));
+            snprintf(p->date, sizeof p->date, "%s", field(&s));
+            snprintf(p->label, sizeof p->label, "%s", field(&s));
+            if (!id_ok(p->rg)) p->rg[0] = 0;
+        } else if (*t >= '0' && *t <= '9') {
+            mbrow_t *r = atoi(t) <= MR_NAME ? row(p, atoi(t)) : NULL;
+            if (!r) continue;
+            r->ms = (uint32_t)strtoul(field(&s), NULL, 10);
+            snprintf(r->a, sizeof r->a, "%s", field(&s));
+            snprintf(r->b, sizeof r->b, "%s", field(&s));
+            snprintf(r->id, sizeof r->id, "%s", field(&s));
+            if (!id_ok(r->id)) { r->id[0] = 0; if (r->type == MR_ALBUM || r->type == MR_ARTIST) { p->n--; continue; } }
+            if (r->type == MR_ALBUM) cover_of(r);
+        }
     }
     fclose(f);
-    return b;
+    if (!ok || !p->n) { free(v); p->row = NULL; p->n = 0; }
+    else if ((v = realloc(p->row, sizeof *v * (size_t)p->n))) p->row = v;
+    return ok;
 }
-/* efface les reponses les plus anciennes jusqu'a rester sous max octets */
-static void cache_trim(long max)
+int mb_stored(const char *artist)
 {
-    for (int guard = 0; guard < 400; guard++) {
-        DIR *d = opendir(MB_DIR);
-        struct dirent *e;
-        char old[300] = "";
-        time_t t = 0;
-        long sum = 0;
-        if (!d) return;
-        while ((e = readdir(d))) {
-            char p[300];
-            struct stat st;
-            size_t l = strlen(e->d_name);
-            if (l < 5 || strcmp(e->d_name + l - 5, ".json")) continue;
-            snprintf(p, sizeof p, MB_DIR "/%s", e->d_name);
-            if (stat(p, &st)) continue;
-            sum += st.st_size;
-            if (!old[0] || st.st_mtime < t) { t = st.st_mtime; memcpy(old, p, sizeof old); }
-        }
-        closedir(d);
-        if (sum <= max || !old[0] || unlink(old)) return;
+    char file[200];
+    f_name(MB_FIND, artist, file, sizeof file);
+    return !access(file, R_OK);
+}
+int mb_genres_of(const char *artist, char g[4][32])
+{
+    mbpage_t p;
+    int k = 0;
+    memset(&p, 0, sizeof p);
+    p.kind = MB_FIND;
+    snprintf(p.key, sizeof p.key, "%s", artist);
+    if (!f_read(&p, 1) || !p.isartist) return 0;
+    for (; k < 4 && p.genre[k][0]; k++) memcpy(g[k], p.genre[k], sizeof p.genre[k]);
+    return k;
+}
+unsigned mb_rev(void)
+{
+    pthread_mutex_lock(&mx);
+    unsigned r = g_rev;
+    pthread_mutex_unlock(&mx);
+    return r;
+}
+/* reponses brutes des versions 3.10 et d'avant, remplacees par les pages gardees */
+static void old_docs(void)
+{
+    DIR *d = opendir(MB_DIR);
+    struct dirent *e;
+    while (d && (e = readdir(d))) {
+        char p[400];
+        size_t l = strlen(e->d_name);
+        if (l != 21 || strcmp(e->d_name + 16, ".json")) continue;
+        snprintf(p, sizeof p, MB_DIR "/%s", e->d_name);
+        unlink(p);
     }
+    if (d) closedir(d);
 }
-static void doc_write(const char *file, const char *b, size_t n)
-{
-    mkdir(MB_DIR, 0700);
-    FILE *f = fopen(MB_DIR "/part", "wb");
-    if (!f) return;
-    int ok = fwrite(b, 1, n, f) == n;
-    ok = fclose(f) == 0 && ok;
-    if (ok) rename(MB_DIR "/part", file); else unlink(MB_DIR "/part");
-    cache_trim(CACHE_MAX);
-}
-void mb_cache_clear(void) { cache_trim(-1); }
 
 static int choice_get(const char *name, char *id, size_t n)
 {
@@ -205,47 +299,30 @@ static int pause_ms(int64_t ms, unsigned g)
     pthread_mutex_unlock(&mx);
     return r;
 }
+static int g_tries = TRIES;              /* moins pour une recuperation a la suite : la fiche repassera */
 /* reponse a une adresse (malloc) ; NULL et *st : MS_OFFLINE, MS_ERR */
 static char *get(const char *url, unsigned g, int *st)
 {
     static int64_t last;
-    char file[96];
-    int fresh = 0;
-    doc_name(url, file, sizeof file);
-    char *old = doc_read(file, &fresh);
-    if (old && fresh) return old;
     *st = MS_ERR;
-    for (int t = 0; t < TRIES; t++) {
+    for (int t = 0; t < g_tries; t++) {
         if (wifi_down()) { *st = MS_OFFLINE; break; }
-        int64_t wait = (last ? last + GAP_MS - now_ms() : 0) + (t && GAP_MS ? 400 + 500 * t : 0);
+        int64_t wait = (last ? last + GAP_MS - now_ms() : 0) + (t && GAP_MS ? 150 * t : 0);
         if (pause_ms(wait, g)) break;
         last = now_ms();
         size_t len = 0;
-        char *doc = (char *)web_get(url, DOC_MAX, &len, &cancel);
+        char *doc = (char *)web_get_keep(&keep, url, DOC_MAX, &len);
         int code = web_last_status();
         last = now_ms();
-        if (doc && *doc == '{' && js_skip(doc)) {
-            if (len <= KEEP_MAX) doc_write(file, doc, len);
-            free(old);
-            return doc;
-        }
+        if (doc && *doc == '{' && js_skip(doc)) return doc;
         free(doc);
         if (code == 400 || code == 404) break;
         L("musicbrainz : essai %d manque (%d)", t + 1, code);
     }
-    return old;                                          /* perimee, mais mieux que rien */
+    return NULL;
 }
 
 /* ------------------------------------------------------------------ construction des pages */
-static mbrow_t *row(mbpage_t *p, int type)
-{
-    if (p->n >= MB_ROWS_MAX) return NULL;
-    mbrow_t *r = &p->row[p->n++];
-    memset(r, 0, sizeof *r);
-    r->type = type;
-    r->ord = p->n;
-    return r;
-}
 /* liens gardes, par ordre d'interet ; h : l'adresse doit contenir ce nom */
 static void links(mbpage_t *p, const char *rel)
 {
@@ -286,19 +363,15 @@ static void no_phonetics(char *s)
 /* document annexe (Wikidata, Wikipedia) : un seul essai, la fiche s'en passe */
 static char *extra(const char *url, unsigned g)
 {
-    char file[96];
-    int fresh = 0;
     size_t len = 0;
-    doc_name(url, file, sizeof file);
-    char *old = doc_read(file, &fresh);
-    if ((old && fresh) || wifi_down()) return old;
+    if (wifi_down()) return NULL;
     pthread_mutex_lock(&mx);
     int stop = g != gen;
     pthread_mutex_unlock(&mx);
     char *doc = stop ? NULL : (char *)web_get(url, 64 * 1024, &len, &cancel);
-    if (doc && *doc == '{' && js_skip(doc)) { doc_write(file, doc, len); free(old); return doc; }
+    if (doc && *doc == '{' && js_skip(doc)) return doc;
     free(doc);
-    return old;
+    return NULL;
 }
 static void wiki(mbpage_t *p, const char *rel, unsigned g)
 {
@@ -444,7 +517,7 @@ static int build_artist(mbpage_t *p, const char *id, unsigned g, int *st)
         snprintf(r->a, sizeof r->a, "%s", v[i].title);
         snprintf(r->b, sizeof r->b, "%.4s%s%s", v[i].date, v[i].date[0] ? " · " : "", v[i].type);
         snprintf(r->id, sizeof r->id, "%s", v[i].id);
-        snprintf(r->url, sizeof r->url, "https://coverartarchive.org/release-group/%s/front-250", v[i].id);
+        cover_of(r);
     }
     free(v);
     p->isartist = 1;
@@ -595,6 +668,7 @@ static void pick_release(const char *arr, char *id, size_t n)
 static int build_album(mbpage_t *p, const char *rg, unsigned g, int *st)
 {
     char url[300], id[40] = "", w[64];
+    snprintf(p->rg, sizeof p->rg, "%s", rg);
     snprintf(url, sizeof url, API "release?release-group=%s&inc=media&limit=100&fmt=json", rg);
     char *doc = get(url, g, st);
     if (!doc) return -1;
@@ -694,32 +768,126 @@ static int build_of(mbpage_t *p, const char *key, unsigned g, int *st)
     return r < 0 ? -1 : r ? build_album(p, id, g, st) : 0;
 }
 
+/* artistes qui portent ce tag, les plus votes d'abord (le score du service favorise la notoriete, pas le style) */
+#define TAG_ROWS 40
+static int build_tag(mbpage_t *p, const char *tag, unsigned g, int *st)
+{
+    char url[600];
+    snprintf(url, sizeof url, API "artist?fmt=json&limit=100&query=");
+    term(url, sizeof url, "tag", tag);
+    char *doc = get(url, g, st);
+    if (!doc) return -1;
+    const char *a = js_find(doc, "artists");
+    long under = 1L << 30;
+    while (p->n < TAG_ROWS) {
+        long best = 0;
+        for (int pass = 0; pass < 2; pass++) {           /* le plus grand nombre de votes restant, puis ceux qui l'ont */
+            for (const char *o = a ? js_first(a) : NULL; o && p->n < TAG_ROWS; o = js_next(o)) {
+                long c = 0;
+                char w[96], id[40];
+                const char *t = js_find(o, "tags");
+                for (t = t && *t == '[' ? js_first(t) : NULL; t; t = js_next(t)) {
+                    text(t, "name", w, sizeof w);
+                    if (!strcasecmp(w, tag)) c = js_int(t, "count", 0);
+                }
+                if (!pass) { if (c < under && c > best) best = c; continue; }
+                js_str(o, "id", id, sizeof id);
+                if (c != best || !id_ok(id)) continue;
+                mbrow_t *r = row(p, MR_ARTIST);
+                if (!r) break;
+                char d[80], y[12] = "", cc[8];
+                const char *ls = js_find(o, "life-span");
+                if (ls && *ls == '{') js_str(ls, "begin", y, sizeof y);
+                y[4] = 0;
+                text(o, "name", r->a, sizeof r->a);
+                js_str(o, "country", cc, sizeof cc);
+                text(o, "disambiguation", d, sizeof d);
+                add(r->b, sizeof r->b, " · ", cc);
+                add(r->b, sizeof r->b, " · ", y);
+                add(r->b, sizeof r->b, " · ", d);
+                snprintf(r->id, sizeof r->id, "%s", id);
+            }
+            if (!pass && best <= 0) { free(doc); return 0; }
+        }
+        under = best;
+    }
+    free(doc);
+    return 0;
+}
+
 /* ------------------------------------------------------------------ fil de travail */
+/* recuperation a la suite (sous mx) */
+typedef struct { const char *s; int tries; } name_t;
+#define SCAN_GIVEUP 8
+#define SCAN_TRIES 3                     /* une fiche manquee (service charge) repasse a la fin */
+static struct { char *names; name_t *q; int on, n, i, nq, got, miss, row, ended; } sc;      /* row : echecs de suite */
+/* construit la page demandee ; 0 : complete et gardee */
+static int build(mbpage_t *p, const job_t *j, unsigned g)
+{
+    memset(p, 0, sizeof *p);
+    p->kind = j->kind;
+    memcpy(p->key, j->key, sizeof p->key);
+    p->row = malloc(sizeof(mbrow_t) * MB_ROWS_MAX);
+    int st = MS_ERR, r = -1;
+    if (p->row)
+        switch (j->kind) {
+        case MB_ARTIST: r = build_artist(p, j->key, g, &st); break;
+        case MB_ALBUM: r = build_album(p, j->key, g, &st); break;
+        case MB_OF: r = build_of(p, j->key, g, &st); break;
+        case MB_TAG: r = build_tag(p, j->key, g, &st); break;
+        default: r = build_find(p, j, g, &st);
+        }
+    p->state = r ? st : MS_OK;
+    if (r) p->n = p->isartist = 0;
+    if (p->n) { mbrow_t *s = realloc(p->row, sizeof(mbrow_t) * (size_t)p->n); if (s) p->row = s; }
+    else { free(p->row); p->row = NULL; }
+    if (!r && j->kind != MB_LIST && j->kind != MB_TAG) f_write(p);
+    return r;
+}
 static void *worker(void *arg)
 {
     (void)arg;
+    old_docs();
     pthread_mutex_lock(&mx);
     for (;;) {
-        while (!job_pending) pthread_cond_wait(&cv, &mx);
+        while (!job_pending && !sc.on) {
+            if (!keep.w) { pthread_cond_wait(&cv, &mx); continue; }
+            struct timespec ts;                                  /* plus rien a demander : la connexion (memoire TLS) est rendue */
+            clock_gettime(CLOCK_REALTIME, &ts);
+            ts.tv_sec += 13;
+            if (pthread_cond_timedwait(&cv, &mx, &ts)) web_keep_close(&keep, 0);
+        }
+        int fg = job_pending;
         job_t j = job;
         unsigned g = gen;
-        job_pending = 0;
-        job_active = 1;
+        if (fg) { job_pending = 0; job_active = 1; }
+        else {
+            const char *at = sc.q[sc.i].s, *t = strchr(at, '\t');
+            memset(&j, 0, sizeof j);
+            j.kind = MB_FIND;
+            snprintf(j.key, sizeof j.key, "%.*s", t ? (int)(t - at) : (int)strlen(at), at);
+            snprintf(j.album, sizeof j.album, "%s", t ? t + 1 : "");
+        }
         cancel.stop = 0;
         pthread_mutex_unlock(&mx);
         mbpage_t p;
-        memset(&p, 0, sizeof p);
-        p.kind = j.kind;
-        memcpy(p.key, j.key, sizeof p.key);
-        p.row = malloc(sizeof(mbrow_t) * MB_ROWS_MAX);
-        int st = MS_ERR, r = -1;
-        if (p.row)
-            r = j.kind == MB_ARTIST ? build_artist(&p, j.key, g, &st) : j.kind == MB_ALBUM ? build_album(&p, j.key, g, &st) : j.kind == MB_OF ? build_of(&p, j.key, g, &st) : build_find(&p, &j, g, &st);
-        p.state = r ? st : MS_OK;
-        if (r) p.n = p.isartist = 0;
-        if (p.n) { mbrow_t *s = realloc(p.row, sizeof(mbrow_t) * (size_t)p.n); if (s) p.row = s; }
-        else { free(p.row); p.row = NULL; }
+        g_tries = fg ? TRIES : 7;
+        int r = build(&p, &j, g);
         pthread_mutex_lock(&mx);
+        if (!fg) {                                       /* recuperation a la suite ; interrompue par l'interface : ce nom repasse */
+            free(p.row);
+            if (!sc.on || g != gen) continue;
+            if (r && p.state == MS_OFFLINE) { sc.on = 0; sc.ended = MS_OFFLINE; continue; }
+            name_t *q = &sc.q[sc.i++];
+            if (r && ++q->tries < SCAN_TRIES) sc.q[sc.nq++] = *q;
+            else if (r || !p.isartist) sc.miss++;
+            else sc.got++;
+            sc.row = r ? sc.row + 1 : 0;
+            if (sc.i >= sc.nq) { sc.on = 0; sc.ended = MS_OK; }
+            else if (sc.row >= SCAN_GIVEUP) { sc.on = 0; sc.ended = MS_ERR; }      /* service sature : inutile d'insister */
+            L("musicbrainz : fiche %d/%d : %s", sc.got + sc.miss, sc.n, r ? "sans reponse" : p.isartist ? "recue" : "inconnu ou a choisir");
+            continue;
+        }
         job_active = 0;
         if (g != gen) { free(p.row); continue; }
         if (done_ready) free(done.row);
@@ -729,12 +897,68 @@ static void *worker(void *arg)
     }
     return NULL;
 }
+static void spawn(void)                                  /* sous mx */
+{
+    if (started) return;
+    pthread_t t;
+    pthread_attr_t at;
+    pthread_attr_init(&at);
+    pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
+    pthread_attr_setstacksize(&at, 256 * 1024);
+    started = pthread_create(&t, &at, worker, NULL) == 0;
+    pthread_attr_destroy(&at);
+}
+void mb_scan_start(char *names, int n)
+{
+    pthread_mutex_lock(&mx);
+    if (sc.on || n <= 0) { pthread_mutex_unlock(&mx); free(names); return; }
+    free(sc.names); free(sc.q);
+    memset(&sc, 0, sizeof sc);
+    sc.names = names;
+    sc.q = calloc((size_t)n * SCAN_TRIES, sizeof *sc.q);
+    for (const char *s = names; sc.q && sc.nq < n; s += strlen(s) + 1) sc.q[sc.nq++].s = s;
+    sc.n = n;
+    spawn();
+    sc.on = started && sc.q;
+    pthread_cond_broadcast(&cv);
+    pthread_mutex_unlock(&mx);
+}
+void mb_scan_stop(void)
+{
+    pthread_mutex_lock(&mx);
+    if (sc.on) {
+        sc.on = 0;
+        sc.ended = MS_NONE;
+        if (!job_pending && !job_active) { gen++; web_abort(&cancel); pthread_cond_broadcast(&cv); }
+    }
+    pthread_mutex_unlock(&mx);
+}
+int mb_scan_state(int *done, int *total)
+{
+    pthread_mutex_lock(&mx);
+    int on = sc.on;
+    *done = sc.got + sc.miss; *total = sc.n;
+    pthread_mutex_unlock(&mx);
+    return on;
+}
+int mb_scan_ended(int *got, int *miss)
+{
+    pthread_mutex_lock(&mx);
+    int e = sc.ended;
+    sc.ended = 0;
+    *got = sc.got; *miss = sc.miss;
+    pthread_mutex_unlock(&mx);
+    return e;
+}
 
 /* ------------------------------------------------------------------ pages (fil de l'interface) */
 static mbpage_t pages[NPAGES];
 static unsigned clock_used;
 
-static void start(mbpage_t *p, const char *album)
+static unsigned g_seq;
+static int g_failed;
+
+static void start(mbpage_t *p, const char *album, int keep)
 {
     pthread_mutex_lock(&mx);
     gen++;
@@ -742,20 +966,15 @@ static void start(mbpage_t *p, const char *album)
     job.kind = p->kind;
     memcpy(job.key, p->key, sizeof job.key);
     snprintf(job.album, sizeof job.album, "%s", album ? album : "");
-    if (!started) {
-        pthread_t t;
-        pthread_attr_t at;
-        pthread_attr_init(&at);
-        pthread_attr_setdetachstate(&at, PTHREAD_CREATE_DETACHED);
-        pthread_attr_setstacksize(&at, 256 * 1024);
-        started = pthread_create(&t, &at, worker, NULL) == 0;
-        pthread_attr_destroy(&at);
+    spawn();
+    if (!keep) {
+        free(p->row);
+        p->row = NULL;
+        p->n = p->isartist = 0;
+        p->state = started ? MS_LOADING : MS_ERR;
     }
-    free(p->row);
-    p->row = NULL;
-    p->n = p->isartist = 0;
+    p->busy = keep && started;
     job_pending = started;
-    p->state = started ? MS_LOADING : MS_ERR;
     pthread_cond_broadcast(&cv);
     pthread_mutex_unlock(&mx);
 }
@@ -767,45 +986,89 @@ static int in_progress(const mbpage_t *p)
     pthread_mutex_unlock(&mx);
     return r;
 }
+static int stored_page(mbpage_t *p)                      /* remplit une page vide depuis le disque */
+{
+    if (p->kind == MB_LIST || p->kind == MB_TAG || !f_read(p, 0)) return 0;
+    p->state = MS_OK;
+    p->rev = ++g_seq;
+    return 1;
+}
 mbpage_t *mb_peek(int kind, const char *key)
 {
     for (int i = 0; i < NPAGES; i++)
         if (pages[i].state && pages[i].kind == kind && !strcmp(pages[i].key, key)) { pages[i].used = ++clock_used; return &pages[i]; }
     return NULL;
 }
-mbpage_t *mb_page(int kind, const char *key0, const char *album)
+static void blank(mbpage_t *p, int kind, const char *key)
 {
-    char key[MB_KEY];
+    free(p->row);
+    memset(p, 0, sizeof *p);
+    p->kind = kind;
+    memcpy(p->key, key, sizeof p->key);
+    p->state = MS_NONE;
+}
+mbpage_t *mb_page(int kind, const char *key0, const char *album, int net)
+{
+    char key[MB_KEY] = "";
     snprintf(key, sizeof key, "%s", key0);
     mbpage_t *p = mb_peek(kind, key);
     if (!p) {
         p = &pages[0];
         for (int i = 1; i < NPAGES; i++) if (pages[i].used < p->used) p = &pages[i];
-        free(p->row);
-        memset(p, 0, sizeof *p);
-        p->kind = kind;
-        memcpy(p->key, key, sizeof p->key);
-        start(p, album);
-    } else if (p->state == MS_LOADING && !in_progress(p)) start(p, album);      /* demande chassee par une autre page */
+        blank(p, kind, key);
+        if (!stored_page(p)) { blank(p, kind, key); if (net) start(p, album, 0); }
+    } else if ((p->state == MS_NONE && net) || (p->state == MS_LOADING && !in_progress(p))) start(p, album, 0);      /* demande chassee par une autre page */
     p->used = ++clock_used;
     return p;
 }
-void mb_retry(int kind, const char *key)
+void mb_retry(int kind, const char *key, const char *album)
 {
-    mbpage_t *p = mb_page(kind, key, NULL);
-    if (p->state != MS_LOADING) start(p, NULL);
+    mbpage_t *p = mb_page(kind, key, album, 0);
+    if (p->state != MS_LOADING) start(p, album, 0);
 }
+void mb_refresh(int kind, const char *key, const char *album)
+{
+    mbpage_t *p = mb_page(kind, key, album, 0);
+    if (p->state != MS_LOADING && !p->busy) start(p, album, p->state == MS_OK);
+}
+int mb_refresh_failed(void) { int f = g_failed; g_failed = 0; return f; }
 int mb_poll(void)
 {
+    static unsigned seen;
+    int changed = 0;
     pthread_mutex_lock(&mx);
-    if (!done_ready) { pthread_mutex_unlock(&mx); return 0; }
-    mbpage_t r = done;
-    done_ready = 0;
+    mbpage_t r;
+    int ready = done_ready;
+    if (ready) { r = done; done_ready = 0; }
+    unsigned rev = g_rev;
     pthread_mutex_unlock(&mx);
-    mbpage_t *p = mb_peek(r.kind, r.key);
-    if (!p) { free(r.row); return 0; }
-    free(p->row);
-    r.used = p->used;
-    *p = r;
-    return 1;
+    if (ready) {
+        mbpage_t *p = mb_peek(r.kind, r.key);
+        if (p && p->busy && r.state != MS_OK) {          /* rafraichissement manque : l'ancien contenu reste */
+            g_failed = r.state;
+            p->busy = 0;
+            changed = 1;
+            free(r.row);
+        } else if (p) {
+            free(p->row);
+            r.used = p->used;
+            r.rev = ++g_seq;
+            r.busy = 0;
+            *p = r;
+            changed = 1;
+        } else free(r.row);
+    }
+    for (int i = 0; i < NPAGES; i++) {
+        mbpage_t *p = &pages[i];
+        if (p->busy && !in_progress(p)) { p->busy = 0; changed = 1; }        /* chasse par une autre demande */
+        if (rev != seen && p->state == MS_NONE && p->kind == MB_FIND) {      /* la recuperation a pu apporter cette fiche */
+            char key[MB_KEY];
+            memcpy(key, p->key, sizeof key);
+            unsigned used = p->used;
+            if (stored_page(p)) changed = 1; else blank(p, MB_FIND, key);
+            p->used = used;
+        }
+    }
+    seen = rev;
+    return changed;
 }

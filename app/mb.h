@@ -1,15 +1,16 @@
 /* mb.h : fiches d'artistes et d'albums, d'apres MusicBrainz (donnees ouvertes, sans cle) ; pochettes : Cover Art Archive.
  * Une demande par seconde au plus (regle du service). Le reseau vit dans un fil ; les pages appartiennent au fil de
- * l'interface (mb_page, mb_poll). Les reponses sont gardees dans DATA_DIR/mb (30 jours, 2 Mo au plus). */
+ * l'interface (mb_page, mb_poll). Une page recue est gardee pour de bon dans DATA_DIR/mb/f (forme compacte, quelques Ko) ;
+ * elle ne change que si on la rafraichit. Seule la page d'un tag (MB_TAG) n'est pas gardee. */
 #ifndef MB_H
 #define MB_H
 #include "app.h"
 
-enum { MB_FIND = 1, MB_LIST, MB_ARTIST, MB_ALBUM, MB_OF };      /* cle : nom ; nom (choix impose) ; identifiant d'artiste ; de groupe de parutions ; « artiste<TAB>album » */
-enum { MS_LOADING = 1, MS_OK, MS_OFFLINE, MS_ERR };
+enum { MB_FIND = 1, MB_LIST, MB_ARTIST, MB_ALBUM, MB_OF, MB_TAG };      /* cle : nom ; nom (choix impose) ; identifiant d'artiste ; de groupe de parutions ; « artiste<TAB>album » ; tag */
+enum { MS_LOADING = 1, MS_OK, MS_OFFLINE, MS_ERR, MS_NONE };    /* MS_NONE : jamais demandee */
 enum { MR_ARTIST, MR_ALBUM, MR_TRACK, MR_NAME };
 /* icones de icons.h (BICON), dans l'ordre de tools/gen_icons.py */
-enum { BI_SITE, BI_BANDCAMP, BI_SOUNDCLOUD, BI_YOUTUBE, BI_INSTAGRAM, BI_SPOTIFY, BI_FACEBOOK, BI_WIKIPEDIA, BI_DISCOGS, BI_LASTFM, BI_TIKTOK, BI_X, BI_CARD, BI_OTHERS, BI_NAVI, BI_WAVE, BI_N };
+enum { BI_SITE, BI_BANDCAMP, BI_SOUNDCLOUD, BI_YOUTUBE, BI_INSTAGRAM, BI_SPOTIFY, BI_FACEBOOK, BI_WIKIPEDIA, BI_DISCOGS, BI_LASTFM, BI_TIKTOK, BI_X, BI_CARD, BI_OTHERS, BI_NAVI, BI_WAVE, BI_REFRESH, BI_N };
 #define MB_LINKS 7                       /* une rangee de l'ecran */
 #define MB_ROWS_MAX 340
 #define MB_KEY 200
@@ -21,15 +22,29 @@ typedef struct {
     struct { int icon; char url[128]; } link[MB_LINKS];
     char desc[640], genre[4][32];                        /* desc : debut de l'article Wikipedia, sinon la precision de MusicBrainz */
     char label[96], date[12];                            /* album */
-    char key[MB_KEY], artist[96];
+    char key[MB_KEY], artist[96], rg[40];                /* rg : groupe de parutions (pochette) */
+    int busy;                                            /* rafraichissement en route : l'ancien contenu reste */
     mbrow_t *row;
-    unsigned used;
+    unsigned used, rev;                                  /* rev : change avec le contenu */
 } mbpage_t;
 
-mbpage_t *mb_page(int kind, const char *key, const char *album);    /* page en memoire ou demande lancee ; album : aide a departager */
+/* page en memoire, gardee, ou demandee au service si net (sinon MS_NONE) ; album : aide a departager */
+mbpage_t *mb_page(int kind, const char *key, const char *album, int net);
 mbpage_t *mb_peek(int kind, const char *key);
-void mb_retry(int kind, const char *key);
+void mb_retry(int kind, const char *key, const char *album);         /* redemande tout, l'ancien contenu disparait */
+void mb_refresh(int kind, const char *key, const char *album);       /* redemande ; l'ancien contenu reste jusqu'a la reponse */
+int  mb_refresh_failed(void);                                        /* MS_OFFLINE ou MS_ERR, une fois ; 0 sinon */
 int  mb_poll(void);                                                  /* 1 : une page a change */
 void mb_choose(const char *name, const char *mbid);                  /* « cet artiste est celui-la » : retenu */
-void mb_cache_clear(void);                                           /* les choix sont gardes */
+
+int  mb_stored(const char *artist);                                  /* la fiche de cet artiste est gardee */
+int  mb_genres_of(const char *artist, char g[4][32]);                /* tags de sa fiche gardee : leur nombre */
+unsigned mb_rev(void);                                               /* change quand une fiche est gardee */
+
+/* Recuperation de plusieurs fiches a la suite, sous les demandes de l'interface. names : « artiste<TAB>album » finis par
+ * un zero, a la suite (malloc, repris). */
+void mb_scan_start(char *names, int n);
+void mb_scan_stop(void);
+int  mb_scan_state(int *done, int *total);                           /* 1 : en cours */
+int  mb_scan_ended(int *got, int *miss);                             /* une fois, a la fin : MS_OK, MS_OFFLINE, MS_ERR (service sature) ou MS_NONE (arretee) */
 #endif

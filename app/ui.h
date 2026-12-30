@@ -12,6 +12,7 @@ void ui_set_lib(lib_t *lib);
 void ui_audio_event(void);
 void ui_cover_event(void);
 void ui_scan_tick(void);
+void ui_listened(const char *path);              /* ce titre vient d'etre ecoute (la moitie, ou 4 min) */
 void ui_vol_flash(void);
 lib_t *ui_lib(void);
 void ui_open_np(void);

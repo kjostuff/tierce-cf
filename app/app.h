@@ -13,7 +13,7 @@
 #define TH_PX      52                    /* miniature de liste : 52x52 RGB565 (5,4 Ko), reduite a 40 a l'affichage si besoin */
 #define MAX_THUMBS 400
 /* numero de version de hibyui : MAJEUR.MINEUR.CORRECTIF ; mineur = lot de fonctions, correctif = retouches. Voir SYNTHESE.md */
-#define HIBYUI_VERSION "3.10.0"
+#define HIBYUI_VERSION "3.11.0"
 #define COVER_PX   248                   /* pochette en cache : 248x248 RGB565 (123 Ko) */
 
 void L(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -88,8 +88,10 @@ int  lib_find_path(const lib_t *l, const char *path);   /* indice de piste ou -1
 #define TRF_DL 1                                 /* l'artiste autorise le telechargement */
 #define TRF_STAR 2                               /* favori sur le serveur Navidrome */
 static inline int lib_is_online(const char *path) { return path[2] == ':' && ((path[0] == 'j' && path[1] == 'm') || (path[0] == 'a' && path[1] == 'u') || (path[0] == 'd' && path[1] == 'l') || (path[0] == 'n' && path[1] == 'v')); }   /* « jm: » Jamendo, « au: » Audius, « dl: » DLNA, « nv: » Navidrome */
-typedef struct { const char *path, *title, *artist, *album, *cover, *page; uint32_t dur_ms, album_id; int trackno, year, flags; } otrack_t;
+typedef struct { const char *path, *title, *artist, *album, *cover, *page; uint32_t dur_ms, album_id; int trackno, year, flags; const char *style; int plays; } otrack_t;      /* style : genres annonces par le service (ou NULL) ; plays : ecoutes comptees par lui */
 lib_t *lib_online(const otrack_t *v, int n);
+/* titre en ligne : ses genres sont dans dir (texte), ses ecoutes dans size ; pour une piste de la carte, le genre du fichier */
+static inline uint32_t trk_style(const track_t *t, const char *path) { return lib_is_online(path) ? t->dir : t->genre; }
 /* telechargeable : Jamendo si l'artiste l'autorise ; un titre d'un serveur du reseau local toujours */
 static inline int trk_can_dl(const char *path, int flags) { return lib_is_online(path) && ((flags & TRF_DL) || path[0] == 'd'); }
 /* bibliotheque partielle : les pistes ia[] de a, puis les pistes ib[] de b, copiees dans cet ordre (indices 0..na+nb-1) */

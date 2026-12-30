@@ -1,116 +1,128 @@
-<p align="center"><img src="docs/banner.png" alt="Tierce, a note above" width="800"></p>
+<p align="center"><img src="docs/banner.png" alt="Tierce, a note above" width="640"></p>
 
-<p align="center"><b>Tierce CF</b> is a custom firmware for the <b>first-generation HiBy R3</b>:<br>
-a new interface and audio player, written in C, on top of the original kernel and drivers.</p>
+<h3 align="center">A new life for the first-generation HiBy R3</h3>
 
-<p align="center"><b>⚡ Blazing fast.</b> Menus, lists and screens respond noticeably quicker than in the stock HiBy interface.</p>
+<p align="center"><b>Tierce CF</b> is a free custom firmware: a new interface and audio player, written in C, on top of the original kernel and drivers.<br>
+⚡ <b>Blazing fast</b> · 🎧 native DSD · 📻 radio and streaming · 🎨 22 themes · ↩️ always reversible</p>
 
-<p align="center">🤖 <b>All of the code was written by Claude Sonnet 5.5</b> (Anthropic), under human direction. <a href="#how-it-was-made">How it was made</a>.</p>
+<p align="center"><img src="docs/hero.png" alt="Five Tierce CF screens: artist page, suggestions, now playing, radio, queue"></p>
 
-<p align="center"><img src="docs/photo.jpg" width="360" alt="A HiBy R3 running Tierce CF, streaming from Navidrome"></p>
+<p align="center"><b><a href="https://kjostuff.github.io/tierce-cf/">Visit the website</a></b> · <a href="#features">Features</a> · <a href="#themes">Themes</a> · <a href="#build-and-install">Install</a> · <a href="#going-back">Going back</a> · <a href="#limitations">Limitations</a> · <a href="#how-it-was-made">How it was made</a></p>
 
-<p align="center">
-<img src="docs/screenshots/np.png" width="210" alt="Now playing">
-<img src="docs/screenshots/radio.png" width="210" alt="Internet radio">
-<img src="docs/screenshots/home_dark.png" width="210" alt="Home and queue, Dark Tierce theme">
-<img src="docs/screenshots/lib.png" width="210" alt="Library">
-</p>
-
-> **Unofficial project.** Not affiliated with, or endorsed by, HiBy. Flashing a firmware can leave your device unusable.
-> You do it **at your own risk**. This repository does **not** contain any HiBy firmware: you build the image yourself from the official one.
->
-> **Only for the "Bar" version** of the first-generation R3. [Check yours first](#check-your-version-first).
+> [!WARNING]
+> **Unofficial project**, not affiliated with or endorsed by HiBy. Flashing a firmware can leave your device unusable: you do it **at your own risk**.
+> **Only for the "Bar" version** of the first-generation R3: [check yours first](#check-your-version-first).
+> This repository contains no HiBy firmware: you build the image yourself from the official one, with one command.
 
 ## Why
 
-The R3 is a lovely little player: small, solid, with a good DAC. Tierce CF gives it a second life:
+<img src="docs/photo.jpg" width="230" align="right" alt="A HiBy R3 running Tierce CF">
 
-- **Blazing fast to navigate**: in daily use, browsing, scrolling and switching screens feel clearly snappier than in the stock interface. Large libraries are no problem: a 6,000-track test library is scanned in under 5 seconds and reopens in under 1 second.
-- **A UI made for its screen**: 360×480, large touch targets, themes, no clutter.
-- **More music sources**: internet radio, free music catalogues, your own server, your network.
-- **Light on a tiny machine**: the device has 57 MB of RAM. In our measurements the stock player left about 5 MB free; Tierce leaves roughly 27 to 37 MB.
-- **Always reversible**: the original HiBy interface stays on the device, one menu entry away.
+The R3 is a lovely little player: small, solid, with a good DAC. Tierce CF gives it the software it deserves.
+
+| | |
+|---|---|
+| ⚡ **Blazing fast** | Browsing, scrolling and switching screens feel clearly snappier than in the stock interface. A 6,000-track test library is scanned in under 5 seconds and reopens in under 1. |
+| 🎯 **Made for its screen** | 360×480, large touch targets, no clutter. |
+| 🧭 **All your music in one place** | SD card, your own server, free catalogues and radio, side by side. An icon tells where each song comes from. |
+| 🪶 **Light** | The device has 57 MB of RAM. In our measurements the stock player left about 5 MB free; Tierce leaves roughly 27 to 37 MB. |
+| ↩️ **Reversible** | The original HiBy interface stays on the device, one menu entry away. |
+
+**An SD card is all you need.** Library, artist pages, Mix and Suggestions all work without a server or an account. Sources you have not set up stay out of the menu.
 
 *Tierce* is the French word for a musical third.
 
-## How it was made
-
-**Claude Sonnet 5.5**, Anthropic's AI model, wrote all of Tierce CF's own code in Claude Code: the interface, the audio engine, the build scripts, the translations, the themes, the logo and this README.
-
-It did so **under the direction of the R3's owner**, who decided what to build, judged the design, tried it on the real device and sent it back until it was right. It took long conversations and a lot of testing.
-
-From the project's own logs, 6 to 11 December 2026:
-
-| What | How much |
-|---|---|
-| Messages from the human director | more than 200 |
-| Actions by Claude (commands, file reads and edits, checks) | more than 5,000 |
-| Text produced by Claude (code, reasoning, notes, replies) | more than 5 million tokens |
-| Commits during development | more than 150 |
-| Tierce CF's own code | about 24,000 lines of C and shell |
-
 ## Features
 
-### Playback
-- FLAC, MP3, WAV, AIFF, M4A (AAC, ALAC), AAC, OGG Vorbis, Opus, WMA, APE, DSD (DSF, DFF)
-- Gapless between tracks that share the same sample rate
-- **Native DSD** on the wired outputs (DSD64 to DSD512); converted to PCM over Bluetooth and coaxial (DSD64 only)
-- ReplayGain, 6-band equalizer with presets, and an optional "magic" mode that picks a preset from the genre
-- Outputs: headphones (3.5 mm and 2.5 mm balanced), line out, coaxial (S/PDIF), Bluetooth
-- DAC digital filter choice, and an adjustable **volume limit** to protect your ears
-- **Bluetooth codec menu** (SBC, AAC, aptX, LDAC, and LDAC at its maximum bitrate): shows what your headset supports and which codec is in use with its approximate bitrate, or lets you force one
-- **USB DAC** mode (tested with Windows 10, 44.1 to 384 kHz) and USB mass storage
+### 🎵 Your library
 
-### Library
-- Fast indexing of the SD card: artists, albums, genres, years, folders
-- Queue, `.m3u` / `.m3u8` playlists, favourites, history, sleep timer, resume on boot
-- Unified search across your library, radios and online catalogues
-- **Complete albums**: when only a few tracks of an album are on the card, the rest of the track list is shown below them. Tracks found on your Navidrome server play in the same queue; the others can be searched on Jamendo and Audius
+<p align="center">
+<img src="docs/screenshots/library.png" width="200" alt="Library menu">
+<img src="docs/screenshots/albums.png" width="200" alt="Albums">
+<img src="docs/screenshots/artist.png" width="200" alt="Artist page">
+<img src="docs/screenshots/album.png" width="200" alt="Incomplete album, filled in">
+</p>
 
-### Online
-- **Internet radio**: Radio Paradise (FLAC), Radio France, KEXP, NTS, and the worldwide [Radio Browser](https://www.radio-browser.info/) directory
-- **[Navidrome](https://www.navidrome.org/) / Subsonic** server: browse (artists, albums, genres), stream, download, playlists
-- **[Jamendo](https://www.jamendo.com/)**: stream and download (where the artist allows it), with your own free API key
+- Artists, albums, genres, years, folders, `.m3u` / `.m3u8` playlists, favourites, history, and one search for everything
+- **Artist pages** from [MusicBrainz](https://musicbrainz.org/): styles, a short Wikipedia text in your language, official links as QR codes, and the discography with your own albums first. Pages are kept on the device and can be refreshed one by one, or fetched for your whole library in one go
+- **Tags**: browse your artists by style
+- **Complete albums**: only a few tracks of an album on the card? The rest of the track list is shown too. Songs found on your Navidrome server play in the same queue; the others can be searched on Jamendo and Audius
+
+### ✨ Mix and Suggestions
+
+<p align="center">
+<img src="docs/screenshots/suggestions_dark.png" width="200" alt="Suggestions">
+<img src="docs/screenshots/actions_dark.png" width="200" alt="Song actions, with Mix">
+<img src="docs/screenshots/suggestions_flamingo.png" width="200" alt="Suggestions, Flamingo theme">
+</p>
+
+- **Mix**: from any song, the queue becomes up to 60 songs in the same styles
+- **Suggestions**: songs in the styles you listen to, **starting with the ones you play least**; filter by style, or draw again
+- Both use your SD card, plus your Navidrome server if you have one. Suggestions also adds Jamendo once its key is set
+- Your listening history is a plain text file that stays on your SD card (a Navidrome server also counts the songs it plays, as with any player)
+
+### 📻 Radio and online music
+
+<p align="center">
+<img src="docs/screenshots/radio_dark.png" width="200" alt="Radio, Dark Tierce theme">
+<img src="docs/screenshots/radio_paradise.png" width="200" alt="Radio Paradise channels">
+<img src="docs/screenshots/radio_explore.png" width="200" alt="World radio directory">
+<img src="docs/screenshots/navidrome.png" width="200" alt="Albums on a Navidrome server">
+</p>
+
+- **Internet radio**: Radio Paradise (FLAC), Radio France, KEXP, NTS, and the worldwide [Radio Browser](https://www.radio-browser.info/) directory. Save the songs you hear
+- **[Navidrome](https://www.navidrome.org/) / Subsonic**: browse, stream, download, playlists, favourites
+- **WireGuard** to reach your Navidrome server from any Wi-Fi: your own profile on the SD card, one switch
+- **[Jamendo](https://www.jamendo.com/)**: stream, and download where the artist allows it, with your own free API key
 - **[Audius](https://audius.co/)**: streaming
-- **Artist pages** from [MusicBrainz](https://musicbrainz.org/): genres, a short Wikipedia text in your language, official links as QR codes, and the discography, with your own albums first
 - **DLNA** servers on your Wi-Fi *(only tested against a simulated server so far)*
-- **WireGuard** to reach your Navidrome server from any Wi-Fi: your own profile on the SD card, one switch in the Wi-Fi screen
 
-### Device
-- Wi-Fi and Bluetooth setup on the device, automatic headset reconnection
-- Headset buttons: wired remote (centre button) and Bluetooth play, pause, next, previous
-- 22 themes plus your own custom themes
-- **8 languages**: English, Français, Deutsch, Español, Italiano, Nederlands, 中文, 日本語, with matching keyboards
+### 🎧 Sound
+
+<p align="center">
+<img src="docs/screenshots/np.png" width="200" alt="Now playing">
+<img src="docs/screenshots/equalizer_dark.png" width="200" alt="Equalizer">
+<img src="docs/screenshots/output.png" width="200" alt="Audio outputs">
+<img src="docs/screenshots/filters.png" width="200" alt="DAC filters">
+</p>
+
+- FLAC, MP3, WAV, AIFF, M4A (AAC, ALAC), AAC, OGG Vorbis, Opus, WMA, APE, DSD (DSF, DFF)
+- **Native DSD** on the wired outputs (DSD64 to DSD512); converted to PCM over Bluetooth and coaxial (DSD64 only)
+- **Gapless** between tracks that share the same sample rate
+- Headphones (3.5 mm and 2.5 mm balanced), line out, coaxial (S/PDIF), Bluetooth
+- **Bluetooth codec menu** (SBC, AAC, aptX, LDAC, and LDAC at its maximum bitrate): see what your headset supports and what is in use, or force one
+- 6-band equalizer with presets, ReplayGain, DAC digital filter, and an adjustable **volume limit** to protect your ears
+- **USB DAC** mode (tested with Windows 10, 44.1 to 384 kHz)
+
+### ⚙️ The device
+
+<p align="center">
+<img src="docs/screenshots/settings.png" width="200" alt="Settings">
+<img src="docs/screenshots/settings_playback_coral.png" width="200" alt="Playback settings, Coral theme">
+<img src="docs/screenshots/settings_library.png" width="200" alt="Library and online settings">
+<img src="docs/screenshots/languages.png" width="200" alt="Languages">
+</p>
+
+- Wi-Fi and Bluetooth set up on the device, automatic headset reconnection
+- Buttons on wired remotes (centre) and Bluetooth headsets
+- Sleep timer, resume on boot, USB mass storage
+- **8 languages**, with matching keyboards: English, Français, Deutsch, Español, Italiano, Nederlands, 中文, 日本語
 - Firmware update from the menu, with checks before anything is written
 
-## Screenshots
+## Themes
 
-| | | |
-|:-:|:-:|:-:|
-| <img src="docs/screenshots/home.png" width="240"><br>Home and queue | <img src="docs/screenshots/albums.png" width="240"><br>Album | <img src="docs/screenshots/search.png" width="240"><br>Search |
-| <img src="docs/screenshots/np_dark.png" width="240"><br>Dark Tierce | <img src="docs/screenshots/thm.png" width="240"><br>Themes | <img src="docs/screenshots/eq.png" width="240"><br>Equalizer |
-| <img src="docs/screenshots/radio_stations.png" width="240"><br>Radio stations | <img src="docs/screenshots/out.png" width="240"><br>Audio output | <img src="docs/screenshots/lang.png" width="240"><br>Languages |
+<p align="center"><img src="docs/themes.png" alt="Now playing in six themes: Neon, Candy, Cobalt, Lagoon, Sunset, Zesty"></p>
 
-*Albums and artists in the library screenshots are fictional. Station names, artwork and logos belong to their owners.*
+**22 themes**, light and dark, plus **your own**: pick a background, a text colour and an accent, the rest is computed and checked for readability.
 
-## Limitations
+<p align="center">
+<img src="docs/screenshots/home_cobalt.png" width="200" alt="Queue, Cobalt">
+<img src="docs/screenshots/artist_sunset.png" width="200" alt="Artist page, Sunset">
+<img src="docs/screenshots/albums_lagoon.png" width="200" alt="Albums, Lagoon">
+<img src="docs/screenshots/theme_editor.png" width="200" alt="Theme editor">
+</p>
 
-Please read these before flashing.
-
-- **One device only**: HiBy R3, first generation, **Bar version**, built on top of official firmware **3.7**. The *Slash version* uses a different kernel: **do not flash it**. Do not flash it on an R3 Pro, R3 II or any other model either.
-- Tested on a **single unit**.
-- Translations were written by the AI and have not been reviewed by native speakers.
-- Wired remote: volume + and − do not work (disabled in the stock kernel).
-- Bluetooth: aptX HD and aptX Low Latency are not available (the stock Bluetooth stack cannot send them). The codec menu has been verified with two headsets.
-- Wi-Fi: 2.4 GHz only; no WPA3, no hidden networks, no channels 12 or 13.
-- Artist pages and complete albums need Wi-Fi. The first opening of a page often takes 5 to 20 seconds, because MusicBrainz limits requests; it is then kept on the device for 30 days. Albums opened from a genre are not completed.
-- WireGuard is **not a system-wide VPN** (the stock kernel cannot do that): only the connection to your Navidrome server goes through the tunnel; radios and everything else go out directly. IPv4, one peer. Tested with one server (wg-easy).
-- Not verified yet: Bluetooth with a car, headset reconnection after deep sleep, DLNA with a real server, native DSD with real-world files (test signals only).
-- The boot fallbacks (holding **Previous**, `hiby_stock` file, three crashes) are tested with a simulation script, not on a real boot.
-- DSD512 shows a slight noise at high volume.
-- Battery life has not been measured against the stock firmware.
-- Line out and coaxial play at full level: **never** use line out with headphones.
-- Most source comments and development scripts are in French.
+<sub>Artists, albums and covers in the screenshots are fictional, except the Jamendo songs shown in Suggestions. Station names, artwork and logos belong to their owners.</sub>
 
 ## Build and install
 
@@ -197,6 +209,42 @@ Its SHA-256 is below. Any other file is refused.
   4. Turn on **WireGuard** in the Wi-Fi screen. The line under it says whether the server answers.
 
   The profile holds a private key and is stored in clear text on the card: if you lose the card, revoke that profile. If your home has no fixed public address, use a dynamic DNS name as the `Endpoint`, or the profile stops working the day the address changes.
+
+## Limitations
+
+Please read these before flashing.
+
+- **One device only**: HiBy R3, first generation, **Bar version**, built on top of official firmware **3.7**. The *Slash version* uses a different kernel: **do not flash it**. Do not flash it on an R3 Pro, R3 II or any other model either.
+- Tested on a **single unit**.
+- Translations were written by the AI and have not been reviewed by native speakers.
+- Wired remote: volume + and − do not work (disabled in the stock kernel).
+- Bluetooth: aptX HD and aptX Low Latency are not available (the stock Bluetooth stack cannot send them). The codec menu has been verified with two headsets.
+- Wi-Fi: 2.4 GHz only; no WPA3, no hidden networks, no channels 12 or 13.
+- Artist pages and complete albums need Wi-Fi the first time. The first opening of a page often takes 5 to 20 seconds, because MusicBrainz limits requests; it is then kept on the device.
+- Mix and Suggestions are as good as the genres in your files: without genres or artist pages, they fall back to a random draw.
+- WireGuard is **not a system-wide VPN** (the stock kernel cannot do that): only the connection to your Navidrome server goes through the tunnel; radios and everything else go out directly. IPv4, one peer. Tested with one server (wg-easy).
+- Not verified yet: Bluetooth with a car, headset reconnection after deep sleep, DLNA with a real server, native DSD with real-world files (test signals only).
+- The boot fallbacks (holding **Previous**, `hiby_stock` file, three crashes) are tested with a simulation script, not on a real boot.
+- DSD512 shows a slight noise at high volume.
+- Battery life has not been measured against the stock firmware.
+- Line out and coaxial play at full level: **never** use line out with headphones.
+- Most source comments and development scripts are in French.
+
+## How it was made
+
+**Claude**, Anthropic's AI model (Sonnet 5.5, then Opus 5.6 since version 3.10), wrote all of Tierce CF's own code in Claude Code: the interface, the audio engine, the build scripts, the translations, the themes, the logo and this README.
+
+It did so **under the direction of the R3's owner**, who decided what to build, judged the design, tried it on the real device and sent it back until it was right. It took long conversations and a lot of testing.
+
+From the project's own logs, 6 to 11 December 2026:
+
+| What | How much |
+|---|---|
+| Messages from the human director | more than 200 |
+| Actions by Claude (commands, file reads and edits, checks) | more than 5,000 |
+| Text produced by Claude (code, reasoning, notes, replies) | more than 5 million tokens |
+| Commits during development | more than 150 |
+| Tierce CF's own code | about 24,000 lines of C and shell |
 
 ## For developers
 

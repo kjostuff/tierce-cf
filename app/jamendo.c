@@ -118,8 +118,8 @@ static uint32_t number(const char *o, const char *key)
     return v > 0 ? (uint32_t)v : 0;
 }
 
-typedef struct { char path[52], title[128], artist[96], album[96], cover[160], page[64]; } tstr_t;
-typedef struct { tstr_t *s; otrack_t *v; int n; } tlist_t;
+typedef struct { char path[52], title[128], artist[96], album[96], cover[160], page[64], style[64]; } tstr_t;
+typedef struct { tstr_t *s; otrack_t *v; int n; const char *style; } tlist_t;      /* style : celui de toute la page (genre de Jamendo), ou NULL */
 
 static void add_track(tlist_t *l, const char *o, const char *artist, const char *album)
 {
@@ -145,6 +145,8 @@ static void add_track(tlist_t *l, const char *o, const char *artist, const char 
     t->trackno = (int)number(o, "position");
     t->year = atoi(date);
     t->flags = js_int(o, "audiodownload_allowed", 0) ? TRF_DL : 0;
+    if (l->style) snprintf(s->style, sizeof s->style, "%s", l->style);
+    t->style = s->style;
     t->path = s->path; t->title = s->title; t->artist = s->artist; t->album = s->album; t->cover = s->cover; t->page = s->page;
     l->n++;
 }
@@ -187,6 +189,8 @@ static void add_track_au(tlist_t *l, const char *o)
     if (!s->title[0]) return;
     if (u) text(u, "name", s->artist, sizeof s->artist);
     text(o, "genre", s->album, sizeof s->album);
+    js_str(o, "genre", s->style, sizeof s->style);
+    t->style = s->style;
     drop_symbols(s->title); drop_symbols(s->artist); drop_symbols(s->album);
     if (art) js_str(art, "150x150", s->cover, sizeof s->cover);
     char perm[48], date[16];
@@ -299,6 +303,15 @@ static void add_track_nv(tlist_t *l, const char *o)
     t->dur_ms = number(o, "duration") * 1000;
     t->trackno = (int)number(o, "track");
     t->year = (int)number(o, "year");
+    const char *gs = js_find(o, "genres");                       /* tous les genres du titre ; sinon le principal */
+    for (const char *g = gs ? js_first(gs) : NULL; g; g = js_next(g)) {
+        char nm[32];
+        size_t k = strlen(s->style);
+        if (js_str(g, "name", nm, sizeof nm) && k + strlen(nm) + 3 < sizeof s->style) snprintf(s->style + k, sizeof s->style - k, "%s%s", k ? ", " : "", nm);
+    }
+    if (!s->style[0]) js_str(o, "genre", s->style, sizeof s->style);
+    t->style = s->style;
+    t->plays = (int)js_int(o, "playCount", 0);
     t->flags = TRF_DL | (js_str(o, "starred", starred, sizeof starred) && starred[0] ? TRF_STAR : 0);
     t->path = s->path; t->title = s->title; t->artist = s->artist; t->album = s->album; t->cover = s->cover; t->page = s->page;
     l->n++;
@@ -322,6 +335,8 @@ static int add_item_nv(jitem_t *it, const char *o, char what)
         char a[56] = "";
         long y = js_int(o, "year", 0);
         js_str(o, "artist", a, sizeof a);
+        it->nt = (short)js_int(o, "songCount", 0);
+        it->year = y > 0 && y < 10000 ? (short)y : 0;
         if (y > 0) snprintf(it->sub, sizeof it->sub, "%s%s%ld", a, a[0] ? " · " : "", y);
         else snprintf(it->sub, sizeof it->sub, "%s", a);
     }
@@ -344,6 +359,7 @@ static int add_genres_nv(jitem_t *v, int max, const char *arr)        /* « valu
         memset(it, 0, sizeof *it);
         if (!js_str(o, "value", it->name, sizeof it->name) || !it->name[0]) continue;
         long na = js_int(o, "albumCount", 0);
+        it->nt = (short)(na > 0x7FFF ? 0x7FFF : na);
         if (na > 0) snprintf(it->sub, sizeof it->sub, "%s", trc(na, "%d album", "%d albums"));
         n++;
     }
@@ -369,10 +385,11 @@ static int parse_nv(int kind, int offset, const char *doc, jitem_t **items, int 
     }
     int got = 0;
     if (jq_is_tracks(kind)) {
-        tlist_t l = {malloc(sizeof(tstr_t) * NV_TRACKS_MAX), malloc(sizeof(otrack_t) * NV_TRACKS_MAX), 0};
+        tlist_t l = {malloc(sizeof(tstr_t) * NV_TRACKS_MAX), malloc(sizeof(otrack_t) * NV_TRACKS_MAX), 0, NULL};
         if (!l.s || !l.v) { free(l.s); free(l.v); return -1; }
         const char *arr = kind == JQ_NV_ALBUM ? nv_arr(resp, "album", "song") : kind == JQ_NV_PLAYLIST ? nv_arr(resp, "playlist", "entry")
                         : kind == JQ_NV_STARRED ? nv_arr(resp, "starred2", "song") : kind == JQ_NV_MIX ? nv_arr(resp, "similarSongs2", "song")
+                        : kind == JQ_NV_SONGS ? nv_arr(resp, "randomSongs", "song")
                         : nv_arr(resp, "searchResult3", "song");
         for (const char *o = arr ? js_first(arr) : NULL; o; o = js_next(o)) { add_track_nv(&l, o); got++; }
         if (kind == JQ_NV_SEARCH && !offset) {
@@ -428,6 +445,11 @@ static void make_url_nv(int kind, const char *tag, int offset, char *u, size_t n
     case JQ_NV_GENRE:
         nv_encode(q, sizeof q, tag);
         snprintf(p, sizeof p, "type=byGenre&genre=%s&size=%d&offset=%d", q, NV_ALB_BATCH, offset);
+        break;
+    case JQ_NV_SONGS:
+        method = "getRandomSongs";
+        nv_encode(q, sizeof q, tag);
+        snprintf(p, sizeof p, "genre=%s&size=%d", q, NV_SONGS_N);
         break;
     case JQ_NV_SEARCH:
         method = "search3";
@@ -620,7 +642,7 @@ static int parse_au(const job_t *j, const char *doc, result_t *r)
 {
     const char *res = js_find(doc, "data");
     if (!res || !js_first(res)) { if (res && *res == '[') return 0; return -1; }          /* « [] » : rien, mais une reponse valable */
-    tlist_t l = {malloc(sizeof(tstr_t) * JM_MAX), malloc(sizeof(otrack_t) * JM_MAX), 0};
+    tlist_t l = {malloc(sizeof(tstr_t) * JM_MAX), malloc(sizeof(otrack_t) * JM_MAX), 0, NULL};
     if (!l.s || !l.v) { free(l.s); free(l.v); return -1; }
     int got = 0;
     for (const char *o = js_first(res); o; o = js_next(o)) { add_track_au(&l, o); got++; }
@@ -641,8 +663,9 @@ static int parse(const job_t *j, const char *doc, result_t *r)
     if (code != 0 || !res) return -1;
     int got = 0;
     if (jq_is_tracks(j->kind)) {
-        tlist_t l = {malloc(sizeof(tstr_t) * JM_MAX), malloc(sizeof(otrack_t) * JM_MAX), 0};
+        tlist_t l = {malloc(sizeof(tstr_t) * JM_MAX), malloc(sizeof(otrack_t) * JM_MAX), 0, NULL};
         if (!l.s || !l.v) { free(l.s); free(l.v); return -1; }
+        if (j->kind == JQ_GENRE) l.style = j->tag;
         if (j->kind == JQ_PLAYLIST) {                /* une liste porte ses titres dans « tracks » */
             const char *p = js_first(res), *tr = p ? js_find(p, "tracks") : NULL;
             if (tr) playlist_tracks(&l, tr, client_id, &cancel);
@@ -904,7 +927,7 @@ static time_t mono_s(void)
     clock_gettime(CLOCK_MONOTONIC, &t);
     return t.tv_sec;
 }
-static int niq, img_started, nfiles;
+static int niq, img_started, slow_started, nfiles;
 static unsigned irev;
 static webcancel_t icancel = {0, -1};
 
@@ -916,7 +939,11 @@ static int lan_host(const char *u)                    /* http://<adresse privee>
 }
 static int allowed_image(const char *u)               /* seules les images servies par Jamendo, Audius, Navidrome ou un serveur DLNA local */
 {
-    if (!strncmp(u, "nv:", 3)) return nv_id_ok(u + 3);
+    if (!strncmp(u, "nv:", 3)) {
+        char id[80];
+        snprintf(id, sizeof id, "%.*s", (int)strcspn(u + 3, "#"), u + 3);
+        return nv_id_ok(id);
+    }
     if (lan_host(u)) return 1;
     if (strncmp(u, "https://", 8)) return 0;
     const char *h = u + 8;
@@ -932,7 +959,7 @@ static void th_name(const char *url, char *out, size_t n)
     for (const char *p = url; *p; p++) h = (h ^ (unsigned char)*p) * 16777619u;
     snprintf(out, n, IMG_DIR "/%08x.th", h);
 }
-static uint16_t *fetch_image(const char *url, int px)
+static uint16_t *fetch_image(const char *url, int px, webcancel_t *c)
 {
     size_t len = 0;
     char nv[600];
@@ -940,7 +967,7 @@ static uint16_t *fetch_image(const char *url, int px)
         if (nv_cover_url(url + 3, px <= TH_PX ? 64 : 300, nv, sizeof nv)) return NULL;
         url = nv;
     }
-    uint8_t *img = web_get(url, 600 * 1024, &len, &icancel);
+    uint8_t *img = web_get(url, 600 * 1024, &len, c);
     if (!img) return NULL;
     uint16_t *r = cover_decode(img, len, px);
     free(img);
@@ -948,8 +975,8 @@ static uint16_t *fetch_image(const char *url, int px)
 }
 static void save(const char *name, const uint16_t *px, size_t bytes)
 {
-    char tmp[80];
-    snprintf(tmp, sizeof tmp, IMG_DIR "/part");
+    char tmp[96];
+    snprintf(tmp, sizeof tmp, "%s.part", name);                  /* deux fils ecrivent */
     FILE *f = fopen(tmp, "wb");
     if (!f) return;
     int ok = !bytes || fwrite(px, 1, bytes, f) == bytes;
@@ -971,29 +998,38 @@ static void prune(void)
     closedir(d);
 }
 void jm_img_clear(void) { prune(); }                    /* vignettes en memoire vive : a la demande ensuite */
-static void *img_worker(void *arg)
+/* Deux fils : les pochettes de MusicBrainz (Cover Art Archive) prennent une quinzaine de secondes chacune, le reste ne les attend pas. */
+static int is_slow(const char *url) { return !strncmp(url, "https://coverartarchive.org/", 28); }
+static int iq_last(int slow)                             /* la derniere ligne demandee d'abord : c'est celle a l'ecran ; -1 : rien pour ce fil */
 {
-    (void)arg;
-    mkdir(IMG_DIR, 0700);
-    prune();
-    pthread_mutex_lock(&mx);
+    for (int k = niq - 1; k >= 0; k--) if (is_slow(iq[k]) == slow) return k;
+    return -1;
+}
+static void *img_loop(int slow)
+{
+    static webcancel_t scancel = {0, -1};
+    int at;
     for (;;) {
-        while (!niq && !art_want[0]) pthread_cond_wait(&icv, &mx);
+        while ((at = iq_last(slow)) < 0 && (slow || !art_want[0])) pthread_cond_wait(&icv, &mx);
         char url[160], name[80];
-        int art = art_want[0] != 0;
+        int art = !slow && art_want[0] != 0;
         if (art) {
             memcpy(url, art_want, sizeof url);
             memcpy(art_busy, art_want, sizeof url);
             art_want[0] = 0;
         } else
-            memcpy(url, iq[--niq], sizeof url);          /* la derniere ligne demandee d'abord : c'est celle a l'ecran */
+        {
+            memcpy(url, iq[at], sizeof url);
+            niq--;
+            memmove(iq[at], iq[at + 1], (size_t)(niq - at) * sizeof iq[0]);
+        }
         pthread_mutex_unlock(&mx);
         if (art) {
             char big[200];                                   /* Audius : la pochette de l'ecran de lecture est la version 480 px */
             size_t ul = strlen(url);
             if (ul > 12 && !strcmp(url + ul - 12, "/150x150.jpg")) snprintf(big, sizeof big, "%.*s/480x480.jpg", (int)(ul - 12), url);
             else snprintf(big, sizeof big, "%s", url);
-            uint16_t *px = fetch_image(big, COVER_PX);
+            uint16_t *px = fetch_image(big, COVER_PX, &icancel);
             if (px) save(ART_FILE, px, (size_t)COVER_PX * COVER_PX * 2);
             pthread_mutex_lock(&mx);
             if (px) memcpy(art_have, url, sizeof art_have);
@@ -1003,14 +1039,14 @@ static void *img_worker(void *arg)
         } else {
             char small[160];
             const char *w = strstr(url, "width=300");
-            if (w) snprintf(small, sizeof small, "%.*swidth=60%s", (int)(w - url), url, w + 9);
+            if (w && !strstr(url, "#mid")) snprintf(small, sizeof small, "%.*swidth=60%s", (int)(w - url), url, w + 9);
             else snprintf(small, sizeof small, "%s", url);
             th_name(url, name, sizeof name);
             if (nfiles >= TH_FILES_MAX) { prune(); nfiles = 0; }
             char *mid = strstr(small, "#mid");                               /* vignette d'en-tete : meme file, autre taille */
             int side = mid ? MID_PX : TH_PX;
             if (mid) *mid = 0;
-            uint16_t *px = fetch_image(small, side);
+            uint16_t *px = fetch_image(small, side, slow ? &scancel : &icancel);
             static const uint16_t none;
             int never = !px && web_last_status() == 404;                 /* deux octets : il n'y en a pas, ne plus demander */
             save(name, px ? px : &none, px ? (size_t)side * side * 2 : never ? 2 : 0);      /* fichier vide : a retenter */
@@ -1021,6 +1057,24 @@ static void *img_worker(void *arg)
         irev++;
     }
     return NULL;
+}
+static void *img_worker(void *arg)
+{
+    (void)arg;
+    pthread_mutex_lock(&mx);
+    return img_loop(0);
+}
+static void *img_worker_slow(void *arg)
+{
+    (void)arg;
+    pthread_mutex_lock(&mx);
+    return img_loop(1);
+}
+static void img_spawn(void)                              /* sous mx */
+{
+    if (!img_started) { mkdir(IMG_DIR, 0700); prune(); }
+    spawn(img_worker, &img_started);
+    spawn(img_worker_slow, &slow_started);
 }
 int jm_thumb(const char *url, uint16_t *dst)          /* « #mid » en fin d'adresse : MID_PX de cote */
 {
@@ -1038,13 +1092,13 @@ int jm_thumb(const char *url, uint16_t *dst)          /* « #mid » en fin d'adr
         unlink(name);                                  /* le reseau a pu revenir : on redemande */
     }
     pthread_mutex_lock(&mx);
-    spawn(img_worker, &img_started);
+    img_spawn();
     int k = 0;
     while (k < niq && strcmp(iq[k], url)) k++;
     if (k < niq) memmove(iq[k], iq[k + 1], (size_t)(niq - 1 - k) * sizeof iq[0]), niq--;
     if (niq == IQ) memmove(iq[0], iq[1], (IQ - 1) * sizeof iq[0]), niq--;
     snprintf(iq[niq++], sizeof iq[0], "%s", url);
-    pthread_cond_signal(&icv);
+    pthread_cond_broadcast(&icv);
     pthread_mutex_unlock(&mx);
     return 0;
 }
@@ -1054,9 +1108,9 @@ void jm_art_request(const char *url)
     pthread_mutex_lock(&mx);
     int wait = !strcmp(url, art_fail) && mono_s() - art_failed_at < IMG_RETRY_S;
     if (!wait && strcmp(url, art_have) && strcmp(url, art_busy)) {
-        spawn(img_worker, &img_started);
+        img_spawn();
         snprintf(art_want, sizeof art_want, "%s", url);
-        pthread_cond_signal(&icv);
+        pthread_cond_broadcast(&icv);
     }
     pthread_mutex_unlock(&mx);
 }
