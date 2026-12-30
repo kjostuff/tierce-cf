@@ -2,18 +2,18 @@
  * Les listes viennent de jamendo.c ; une page de titres est une bibliotheque partielle, donc « lire » et « ajouter »
  * passent par la file comme pour la carte. Les actions sur un album ou une liste pas encore recus attendent la reponse. */
 
-typedef struct { int kind; const char *name, *desc; } jm_entry_t;
+typedef struct { int kind; const char *name, *desc; int ico; } jm_entry_t;
 static const jm_entry_t JM_HOME[] = {
-    {JQ_POPULAR, N_("Populaires"), N_("Les titres de la semaine")}, {JQ_NEW, N_("Nouveautés"), N_("Albums des deux derniers mois")},
-    {-1, N_("Par genre"), N_("Rock, jazz, électro…")}, {JQ_PLAYLISTS, N_("Playlists"), N_("Les « best of » des auditeurs")},
-    {JQ_ARTISTS, N_("Artistes"), N_("Les plus écoutés")}, {JQ_ALBUMS, N_("Albums"), N_("Les plus écoutés cette semaine")},
-    {JQ_TOP, N_("Titres"), N_("Les plus écoutés depuis toujours")},
+    {JQ_POPULAR, N_("Populaires"), N_("Les titres de la semaine"), ICO_FLAME}, {JQ_NEW, N_("Nouveautés"), N_("Albums des deux derniers mois"), ICO_NEW},
+    {-1, N_("Par genre"), N_("Rock, jazz, électro…"), ICO_GEN}, {JQ_PLAYLISTS, N_("Playlists"), N_("Les « best of » des auditeurs"), ICO_PL},
+    {JQ_ARTISTS, N_("Artistes"), N_("Les plus écoutés"), ICO_ART}, {JQ_ALBUMS, N_("Albums"), N_("Les plus écoutés cette semaine"), ICO_ALB},
+    {JQ_TOP, N_("Titres"), N_("Les plus écoutés depuis toujours"), ICO_TIT},
 };
 #define JM_NHOME ((int)(sizeof JM_HOME / sizeof JM_HOME[0]))
 /* Audius : tendances, underground, genres ; kind -2 : la recherche (puce « Audius » de l'ecran de recherche) */
 static const jm_entry_t AU_HOME[] = {
-    {JQ_AU_TREND, N_("Tendances"), N_("Les plus écoutés cette semaine")}, {JQ_AU_UNDER, "Underground", N_("Artistes émergents du moment")},
-    {-1, N_("Par genre"), N_("Électro, lo-fi, hip-hop…")}, {-2, N_("Rechercher"), N_("Dans tout le catalogue Audius")},
+    {JQ_AU_TREND, N_("Tendances"), N_("Les plus écoutés cette semaine"), ICO_FLAME}, {JQ_AU_UNDER, "Underground", N_("Artistes émergents du moment"), ICO_SPROUT},
+    {-1, N_("Par genre"), N_("Électro, lo-fi, hip-hop…"), ICO_GEN}, {-2, N_("Rechercher"), N_("Dans tout le catalogue Audius"), ICO_SEARCH},
 };
 #define AU_NHOME ((int)(sizeof AU_HOME / sizeof AU_HOME[0]))
 static const choice_t AU_GENRES_L[] = {
@@ -36,11 +36,11 @@ static const choice_t JM_GENRES_L[] = {
 #define JM_NGENRES ((int)(sizeof JM_GENRES_L / sizeof JM_GENRES_L[0]))
 /* Navidrome : ton serveur */
 static const jm_entry_t NV_HOME[] = {
-    {JQ_NV_ARTISTS, N_("Artistes"), N_("Par ordre alphabétique")}, {JQ_NV_ALBUMS, N_("Albums"), N_("Par titre d'album")},
-    {JQ_NV_GENRES, N_("Genres"), N_("Albums par style de musique")},
-    {JQ_NV_NEW, N_("Ajoutés récemment"), N_("Les derniers albums du serveur")}, {JQ_NV_PLAYED, N_("Écoutés récemment"), N_("Albums joués dernièrement")},
-    {JQ_NV_RANDOM, N_("Au hasard"), N_("Cinquante albums tirés au sort")}, {JQ_NV_PLAYLISTS, N_("Playlists"), N_("Celles de ton serveur")},
-    {JQ_NV_STARRED, N_("Favoris"), N_("Les titres marqués d'un cœur")}, {-2, N_("Rechercher"), N_("Dans tout ton serveur")},
+    {JQ_NV_ARTISTS, N_("Artistes"), N_("Par ordre alphabétique"), ICO_ART}, {JQ_NV_ALBUMS, N_("Albums"), N_("Par titre d'album"), ICO_ALB},
+    {JQ_NV_GENRES, N_("Genres"), N_("Albums par style de musique"), ICO_GEN},
+    {JQ_NV_NEW, N_("Ajoutés récemment"), N_("Les derniers albums du serveur"), ICO_NEW}, {JQ_NV_PLAYED, N_("Écoutés récemment"), N_("Albums joués dernièrement"), ICO_HIST},
+    {JQ_NV_RANDOM, N_("Au hasard"), N_("Cinquante albums tirés au sort"), ICO_DICE}, {JQ_NV_PLAYLISTS, N_("Playlists"), N_("Celles de ton serveur"), ICO_PL},
+    {JQ_NV_STARRED, N_("Favoris"), N_("Les titres marqués d'un cœur"), ICO_HEART}, {-2, N_("Rechercher"), N_("Dans tout ton serveur"), ICO_SEARCH},
 };
 #define NV_NHOME ((int)(sizeof NV_HOME / sizeof NV_HOME[0]))
 static const jm_entry_t *jm_home_tab(int src, int *n)          /* src : 0 Jamendo, 1 Audius, 2 Navidrome */
@@ -204,15 +204,20 @@ static int jm_thumb_of(int i, const char **p, const char **al, const char **ar)
     if (nw_view(stk[depth].kind)) return nw_thumb_of(i, p, al, ar);
     if (mb_view(stk[depth].kind)) return mb_thumb_of(i, p, al, ar);
     const model_t *m = &stk[depth];
+    int hn;
+    *al = *ar = "";
+    if (m->kind == M_JM_HOME) { *p = icon_key(jm_home_tab(m->arg, &hn)[i].ico); return 40; }
+    if (m->kind == M_JM_GENRES) { *p = genre_key(jm_genres_tab(m->arg, &hn)[i].key); return 40; }
     jpage_t *pg = jm_cur();
     if (!pg || i >= pg->n) return 0;
-    *al = *ar = "";
     if (jq_is_tracks(m->arg)) {
         if (jq_is_album(m->arg) || !pg->lib) return 0;
         *p = LS(pg->lib, pg->lib->tr[i].genre);
         return **p ? 40 : 0;
     }
-    if (!pg->it || m->arg == JQ_NV_GENRES || (!pg->it[i].img[0] && jq_is_playlists(m->arg))) return 0;       /* les playlists de Jamendo n'ont pas d'image */
+    if (!pg->it) return 0;
+    if (m->arg == JQ_NV_GENRES) { *p = genre_key(pg->it[i].name); return 40; }
+    if (!pg->it[i].img[0] && jq_is_playlists(m->arg)) { *p = icon_key(ICO_PL); return 40; }       /* les playlists de Jamendo n'ont pas d'image */
     *p = pg->it[i].img;                                      /* vide : l'emplacement reste, aligne avec les autres */
     return jm_big_rows(m) ? 52 : 40;
 }

@@ -276,8 +276,75 @@ def others(d):
     circ(d, 15, 14, 5, 3.0); d.arc(P(5, 23, 25, 43), 180, 360, fill=255, width=int(3 * S))
     d.arc(P(21, 9, 31, 19), -100, 100, fill=255, width=int(3 * S)); d.arc(P(17, 23, 36, 43), 270, 360, fill=255, width=int(3 * S))
 
+# ---- accueils des sources en ligne
+def flame(d):                            # populaires, tendances
+    poly(d, [(20.5, 7), (24, 12), (28.5, 17), (30, 22.5), (28.5, 28), (25, 31.5), (20, 33), (15, 31.5), (11.5, 28), (10, 22.5), (11.5, 17.5), (14.5, 14), (16, 18), (18.5, 16), (20, 12)])
+    line(d, [(20, 22), (23, 25.5), (22.5, 28.5)], 2.2)
+def search(d): circ(d, 18, 18, 8.4); line(d, [(24.4, 24.4), (31, 31)], 3.0)
+def dice(d):
+    poly(d, [(10, 10), (30, 10), (30, 30), (10, 30)], True, 2.6)
+    for x, y in ((15.5, 15.5), (24.5, 15.5), (20, 20), (15.5, 24.5), (24.5, 24.5)): circ(d, x, y, 1.9, fill=True)
+def heart(d):
+    pts = []
+    for k in range(40):
+        a = 2 * math.pi * k / 40
+        pts.append((20 + 0.70 * 16 * math.sin(a) ** 3, 19.5 - 0.70 * (13 * math.cos(a) - 5 * math.cos(2 * a) - 2 * math.cos(3 * a) - math.cos(4 * a))))
+    poly(d, pts, True, 2.6)
+def sprout(d):                           # artistes emergents : une pousse
+    line(d, [(20, 32), (20, 19)]); line(d, [(12, 32), (28, 32)])
+    poly(d, [(20, 24), (13, 23), (9, 18), (8.5, 13), (14, 13.5), (18.5, 17)]); poly(d, [(20, 19), (21.5, 12.5), (26, 9), (31.5, 8.5), (31, 14), (27, 18)])
+# ---- familles de styles, dans l'ordre des LF_* de listen.h
+def guitar(d):
+    circ(d, 14.5, 26, 6.6, fill=True); circ(d, 19.2, 21, 5.0, fill=True); circ(d, 16.6, 23.7, 2.6, 0, True)
+    e = P(14.6, 21.6, 19, 26); d.ellipse(e, fill=0)
+    line(d, [(21.5, 18.5), (29.5, 10.5)], 2.8); line(d, [(28, 8), (32, 12)], 3.0)
+def mic(d):
+    circ(d, 25.5, 14.5, 6); line(d, [(20.5, 11.5), (28.5, 19.5)], 2.0); line(d, [(20, 17), (10, 29.5), (11, 30.5), (23, 20)], 2.6)
+def vinyl(d):
+    circ(d, 20, 20, 11.5); circ(d, 20, 20, 4.2); circ(d, 20, 20, 1.3, fill=True); d.arc(P(12, 12, 28, 28), 190, 260, fill=255, width=int(1.8 * S))
+def cassette(d):
+    poly(d, [(7.5, 11), (32.5, 11), (32.5, 29.5), (7.5, 29.5)]); circ(d, 14.5, 19, 2.8, 2.2); circ(d, 25.5, 19, 2.8, 2.2); line(d, [(13, 29), (15, 25.5), (25, 25.5), (27, 29)], 2.2)
+def disco(d):
+    line(d, [(20, 6), (20, 11)]); circ(d, 20, 21.5, 10.5); ell(d, 20, 21.5, 4.4, 10.5, 1.8)
+    line(d, [(10.5, 18), (29.5, 18)], 1.8); line(d, [(10.5, 25), (29.5, 25)], 1.8)
+def notes(d):
+    line(d, [(15.5, 28), (15.5, 11.5), (29.5, 9), (29.5, 25.5)]); line(d, [(15.5, 16), (29.5, 13.5)], 2.2)
+    d.ellipse(P(8.5, 25.5, 16.6, 31.5), fill=255); d.ellipse(P(22.5, 23, 30.6, 29), fill=255)
+def drop(d):
+    poly(d, [(20, 7.5), (25.5, 15.5), (28.5, 21.5), (28, 26.5), (25, 30.5), (20, 32), (15, 30.5), (12, 26.5), (11.5, 21.5), (14.5, 15.5)])
+    d.arc(P(15.5, 19, 25, 28.5), 95, 170, fill=255, width=int(2.0 * S))
+def piano(d):
+    poly(d, [(8.5, 10.5), (31.5, 10.5), (31.5, 29.5), (8.5, 29.5)])
+    for x in (16.2, 23.8): line(d, [(x, 12), (x, 20)], 3.8); line(d, [(x, 20), (x, 29)], 1.8)
+def moonline(d):
+    im = Image.new("L", (N * S, N * S), 0); e = ImageDraw.Draw(im); moon(e)
+    d.bitmap((0, 0), im, fill=255)
+def cup(d):
+    poly(d, [(10, 16), (26, 16), (25, 28), (22, 31), (14, 31), (11, 28)]); d.arc(P(22, 17.5, 32.5, 27), -95, 110, fill=255, width=int(W * S))
+    line(d, [(15, 8), (15, 11.5)]); line(d, [(21, 8), (21, 11.5)])
+def leaf(d):
+    poly(d, [(31, 8.5), (31, 18), (28, 25), (22, 28.5), (15.5, 27.5), (12.5, 23), (13.5, 16.5), (19, 11), (25, 9)]); line(d, [(8.5, 32), (15, 25.5), (24, 16)])
+def shades(d):                           # funk : lunettes de soleil
+    line(d, [(6.5, 15), (33.5, 15)], 2.8)
+    for x in (8, 21.5): poly(d, [(x, 15), (x + 10.5, 15), (x + 9.5, 21), (x + 6.5, 24), (x + 3.5, 23.5), (x + 1, 20.5)]); d.polygon(P(x, 15, x + 10.5, 15, x + 9.5, 21, x + 6.5, 24, x + 3.5, 23.5, x + 1, 20.5), fill=255)
+def pick(d):                             # punk : mediator
+    poly(d, [(11, 9.5), (20, 7.5), (29, 9.5), (32, 13), (30.5, 19), (26, 26.5), (21.5, 32), (18.5, 32), (14, 26.5), (9.5, 19), (8, 13)])
+    line(d, [(17, 14.5), (23, 20.5)], 2.6); line(d, [(23, 14.5), (17, 20.5)], 2.6)
+def horseshoe(d):
+    d.arc(P(10, 8, 30, 28), 150, 390, fill=255, width=int(4.6 * S)); line(d, [(12.9, 23.5), (15, 31)], 4.4); line(d, [(27.1, 23.5), (25, 31)], 4.4)
+def maraca(d):
+    ell(d, 23.5, 15, 7.4, 7.4); line(d, [(18, 20.5), (9.5, 30.5)], 3.6)
+    for x, y in ((21.5, 14), (25.5, 12.5), (25, 17)): circ(d, x, y, 1.2, fill=True)
+def clap(d):
+    poly(d, [(8.5, 17.5), (31.5, 17.5), (31.5, 31), (8.5, 31)]); poly(d, [(8.5, 17), (7.5, 12), (29.5, 7.5), (31, 12.5)])
+    for x in (13.5, 20.5): line(d, [(x, 15.5), (x + 2.6, 9.6)], 2.4)
+FAM = [("POP", star), ("ROCK", guitar), ("ELECTRO", wave), ("HIPHOP", mic), ("RNB", vinyl), ("INDIE", cassette), ("DANCE", disco), ("JAZZ", notes),
+       ("BLUES", drop), ("CLASSICAL", piano), ("AMBIENT", moonline), ("CHILL", cup), ("FOLK", leaf), ("FUNK", shades), ("REGGAE", sun), ("METAL", bolt),
+       ("PUNK", pick), ("COUNTRY", horseshoe), ("LATIN", maraca), ("WORLD", globe), ("SOUNDTRACK", clap)]
+
 ICONS = [("R_JAM", globe), ("R_AU", wave), ("R_NET", network), ("R_ART", artist), ("R_ALB", album), ("R_GEN", genre), ("R_TIT", titre),
-         ("R_PL", playlist), ("R_NEW", added), ("R_HIST", played), ("R_DIR", folder), ("R_NAVI", home_server), ("RL_TOP", star), ("R_TAGS", tag), ("R_SUG", bulb)]
+         ("R_PL", playlist), ("R_NEW", added), ("R_HIST", played), ("R_DIR", folder), ("R_NAVI", home_server), ("RL_TOP", star), ("R_TAGS", tag), ("R_SUG", bulb),
+         ("FLAME", flame), ("SEARCH", search), ("DICE", dice), ("HEART", heart), ("SPROUT", sprout)] + [("F_" + n, f) for n, f in FAM]
 SN = 30                                                  # titres des Reglages : plus petites, traits un peu epaissis
 SICONS = [("SI_GLOBE", globe), ("SI_WIFI", wifi), ("SI_SUN", sun), ("SI_HEAD", headphones), ("SI_BOOKS", books), ("SI_POWER", power),
           ("SI_GEAR", gear), ("SI_BATT", battery), ("SI_DEVICE", device), ("SI_FLASK", flask), ("SI_CHIP", chip),
@@ -291,10 +358,11 @@ out = ["/* icons.h : GENERE par tools/gen_icons.py : ne pas editer. Icones en A8
        "#ifndef ICONS_H", "#define ICONS_H", "#include <stdint.h>"]
 sheet = Image.new("RGB", (max(len(ICONS), len(SICONS)) * 48 * 3 + 8, 2 * 48 * 3 + 24), (0x1C, 0x1C, 0x1C))
 for row, (prefix, n, icons, thick, comment) in enumerate((
-        ("ICON", N, ICONS, 0, "menu de la bibliotheque : jamendo, audius, reseau, artistes, albums, genres, titres, playlists, ajoutes, joues, dossiers, navidrome, radios les plus ecoutees, tags, suggestions"),
+        ("ICON", N, ICONS, 0, "menu de la bibliotheque : jamendo, audius, reseau, artistes, albums, genres, titres, playlists, ajoutes, joues, dossiers, navidrome, radios les plus ecoutees, tags, suggestions, accueils des sources en ligne, familles de styles (LF_*)"),
         ("SICON", SN, SICONS, 5, "titres des Reglages, dans l'ordre des SI_* de ui.c"))):
     out += [f"#define {prefix}_PX {n}", f"#define {prefix}_N {len(icons)}", f"/* {comment} */",
             f"static const uint8_t {prefix}_DATA[{prefix}_N][{prefix}_PX * {prefix}_PX] = {{"]
+    if prefix == "ICON": out.insert(-1, "enum { " + ", ".join("ICO_" + name.replace("R_", "", 1) if name.startswith("R_") else "ICO_" + name for name, _ in icons) + " };")
     for i, (name, fn) in enumerate(icons):
         im = new(); fn(ImageDraw.Draw(im))
         if thick: im = im.filter(ImageFilter.MaxFilter(thick))

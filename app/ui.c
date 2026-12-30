@@ -587,7 +587,7 @@ static void row_layout(vlist_t *v, lv_obj_t *r, int th, int mode)
     int w = (mode == RZ_NONE ? SW - 70 - v->tcut : mode == RZ_PLAYPLUS ? 236 : 232 - v->tcut) - tx;
     for (int k = 0; k < 2; k++) {
         lv_obj_t *t = lv_obj_get_child(r, k);
-        int solo = v->center_solo && !k && !lv_label_get_text(lv_obj_get_child(r, 1))[0];
+        int solo = (v->center_solo || th == 40) && !k && !lv_label_get_text(lv_obj_get_child(r, 1))[0];
         lv_obj_set_pos(t, tx, solo ? (rh - 22) / 2 : ty + (k ? 25 : 0));
         lv_obj_set_width(t, w);
     }
@@ -597,6 +597,24 @@ static void row_layout(vlist_t *v, lv_obj_t *r, int th, int mode)
     lv_obj_t *sep = lv_obj_get_child(r, 3);
     lv_obj_set_pos(sep, tx, rh - 1);
     lv_obj_set_width(sep, SW - 12 - tx);
+}
+/* icone d'une ligne a la place d'une pochette (chemin « icon:N » de row_thumb) */
+static const char *icon_key(int k)
+{
+    static char b[ICON_N][8];
+    if (k < 0 || k >= ICON_N) k = ICO_GEN;
+    if (!b[k][0]) snprintf(b[k], sizeof b[k], "icon:%d", k);
+    return b[k];
+}
+/* icone d'un genre : sa famille la plus parlante, les precises avant les larges (« indie rock » : indie) */
+static const char *genre_key(const char *name)
+{
+    static const uint8_t pr[] = {LF_METAL, LF_PUNK, LF_JAZZ, LF_BLUES, LF_CLASSICAL, LF_SOUNDTRACK, LF_REGGAE, LF_COUNTRY, LF_LATIN, LF_FUNK, LF_RNB,
+        LF_HIPHOP, LF_AMBIENT, LF_CHILL, LF_FOLK, LF_INDIE, LF_DANCE, LF_ELECTRO, LF_ROCK, LF_WORLD, LF_POP};
+    _Static_assert(sizeof pr == LF_N && ICO_F_SOUNDTRACK - ICO_F_POP == LF_SOUNDTRACK, "une icone par famille");
+    uint32_t f = sty_fam(name);
+    for (unsigned k = 0; k < sizeof pr; k++) if (f >> pr[k] & 1) return icon_key(ICO_F_POP + pr[k]);
+    return icon_key(ICO_GEN);
 }
 /* miniature de la ligne : fond uni tant que la pochette n'est pas lue/decodee */
 static void row_thumb(vlist_t *v, int slot, lv_obj_t *r, int th, const char *p, const char *al, const char *ar)
@@ -1087,7 +1105,7 @@ static void lib_fill(vlist_t *v, int slot, int i)
         if (!t) {
             const dv_t *d = &lib->dv[m->arg];
             int di = lib->dv_dirs[d->d0 + i];
-            snprintf(a, sizeof a, LV_SYMBOL_DIRECTORY "  %s", LS(lib, lib->dirs[di].name));
+            snprintf(a, sizeof a, "%s", LS(lib, lib->dirs[di].name));
             snprintf(b, sizeof b, "%s", trc(lib->dv[di].ntotal, "%d titre", "%d titres"));
             break;
         }
@@ -1941,14 +1959,19 @@ static int lib_thumb(vlist_t *v, int i, const char **p, const char **al, const c
     case M_ALBUMS_OF: ti = lib->alb_tracks[lib->albs[lib->arts[m->arg].a0 + i].t0]; break;
     case M_ALBUMS_GENRE: ti = lib->gen_tracks[lib->galbs[lib->gens[m->arg].ga0 + i].t0]; break;
     case M_ROOT: {
-        static const char *const key[ICON_N] = {"icon:0", "icon:1", "icon:2", "icon:3", "icon:4", "icon:5", "icon:6", "icon:7", "icon:8", "icon:9", "icon:10", "icon:11", "icon:12", "icon:13", "icon:14"};
-        static const int of[R_N] = {[R_JAM] = 0, [R_AU] = 1, [R_NET] = 2, [R_ART] = 3, [R_ALB] = 4, [R_GEN] = 5, [R_TIT] = 6, [R_PL] = 7,
-                                    [R_NEW] = 8, [R_HIST] = 9, [R_DIR] = 10, [R_NAVI] = 11, [R_TAGS] = 13, [R_SUG] = 14};
+        static const int of[R_N] = {[R_JAM] = ICO_JAM, [R_AU] = ICO_AU, [R_NET] = ICO_NET, [R_ART] = ICO_ART, [R_ALB] = ICO_ALB, [R_GEN] = ICO_GEN,
+                                    [R_TIT] = ICO_TIT, [R_PL] = ICO_PL, [R_NEW] = ICO_NEW, [R_HIST] = ICO_HIST, [R_DIR] = ICO_DIR, [R_NAVI] = ICO_NAVI,
+                                    [R_TAGS] = ICO_TAGS, [R_SUG] = ICO_SUG};
         if (i < 0 || i >= root_nvis) return 0;
-        *p = key[of[root_vis[i]]]; *al = ""; *ar = "";
+        *p = icon_key(of[root_vis[i]]); *al = ""; *ar = "";
         return 40;
     }
-    case M_GENRES: case M_PLAYLISTS: case M_TRACKS_ALBUM: case M_TRACKS_GALB: return 0;
+    case M_GENRES: *p = genre_key(LS(lib, lib->gens[i].name)); *al = *ar = ""; return 40;
+    case M_PLAYLISTS: *p = icon_key(ICO_PL); *al = *ar = ""; return 40;
+    case M_TRACKS_ALBUM: case M_TRACKS_GALB: return 0;
+    case M_FOLDER:
+        if (i < lib->dv[m->arg].nd) { *p = icon_key(ICO_DIR); *al = *ar = ""; return 40; }
+        /* fall through */
     default: {
         const track_t *t = track_of(m, i);
         if (!t) return 0;

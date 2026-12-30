@@ -133,10 +133,10 @@ static int nw_thumb_of(int i, const char **pp, const char **al, const char **ar)
 {
     const model_t *m = &stk[depth];
     *al = *ar = "";
-    if (m->kind == M_NW_HOME) return 0;
+    if (m->kind == M_NW_HOME) { *pp = icon_key(i < dn_nsrv() ? ICO_NET : ICO_SEARCH); return 40; }
     dpage_t *p = nw_cur();
     if (!p || i >= p->n) return 0;
-    int any = 0;
+    int any = p->n > p->nt;                                      /* des dossiers : une image ou une icone sur chaque ligne */
     for (int k = 0; k < p->n && !any; k++) {
         const dlrow_t *r = &p->row[k];
         any = r->ti >= 0 ? p->lib && *LS(p->lib, p->lib->tr[r->ti].genre) : r->img[0] != 0;
@@ -144,6 +144,7 @@ static int nw_thumb_of(int i, const char **pp, const char **al, const char **ar)
     if (!any) return 0;
     const dlrow_t *r = &p->row[i];
     *pp = r->ti >= 0 ? (p->lib ? LS(p->lib, p->lib->tr[r->ti].genre) : "") : r->img;
+    if (!**pp && p->n > p->nt) *pp = icon_key(r->ti >= 0 ? ICO_TIT : ICO_DIR);
     return 40;
 }
 static void nw_click(int i)
