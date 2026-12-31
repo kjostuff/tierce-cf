@@ -652,6 +652,7 @@ static int jack_in(const char *name)
     return v > '0';
 }
 int audio_out_port(void) { return jack_in("balance") && !jack_in("headset") ? 3 : 2; }
+int audio_jacks(void) { return jack_in("headset") | jack_in("balance") << 1; }
 int audio_line_ready(void) { return jack_in("headset"); }
 static int cur_port;
 static const char *port_name(int p) { return p == 3 ? "symetrique 2,5 mm" : p == 2 ? "casque 3,5 mm" : p == 1 ? "ligne 3,5 mm" : "coaxial"; }

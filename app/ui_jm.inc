@@ -541,6 +541,7 @@ static void jm_tick(void)
     mb_nv_tick();
     if (mb_poll() && mb_view(m->kind)) { m->scroll = lv_obj_get_scroll_y(vl.obj); model_show(); }
     if (dn_poll() && nw_view(m->kind)) { m->scroll = lv_obj_get_scroll_y(vl.obj); model_show(); }
+    mb_again_tick();
     int got, miss, e = mb_scan_ended(&got, &miss);
     if (e) ui_toast(e == MS_OFFLINE || e == MS_ERR ? mb_why(e) : trc(got, "%d fiche récupérée", "%d fiches récupérées"));
     if ((e = mb_refresh_failed())) ui_toast(mb_why(e));

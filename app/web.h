@@ -2,8 +2,9 @@
 #ifndef WEB_H
 #define WEB_H
 #include <stddef.h>
+#include "app.h"
 
-#define WEB_UA "TierceCF-R3/0.1"          /* identifiable, sans donnee personnelle */
+#define WEB_UA "TierceCF-R3/" HIBYUI_VERSION          /* identifiable, sans donnee personnelle */
 #define WEB_UA_MB WEB_UA " ( https://github.com/kjostuff/tierce-cf )"      /* MusicBrainz exige un contact : le depot public ; a lui seul */
 
 typedef struct web web_t;

@@ -24,7 +24,7 @@
 #define F_DIR MB_DIR "/f"
 #define SPARE (2 << 20)                  /* place laissee libre sur /data : au-dela, une page n'est plus gardee */
 #define DOC_MAX (500 * 1024)
-#define TRIES 10
+#define TRIES 7                          /* refus (503) : attendre 2, 4, puis 8 s ; 38 s en tout avant d'abandonner */
 #ifndef GAP_MS
 #define GAP_MS 1100
 #endif
@@ -299,15 +299,18 @@ static int pause_ms(int64_t ms, unsigned g)
     pthread_mutex_unlock(&mx);
     return r;
 }
-static int g_tries = TRIES;              /* moins pour une recuperation a la suite : la fiche repassera */
+static struct { int why; int64_t at; } rt;                      /* nouvel essai attendu (sous mx) */
+static void rt_set(int why, int64_t at) { pthread_mutex_lock(&mx); rt.why = why; rt.at = at; pthread_mutex_unlock(&mx); }
 /* reponse a une adresse (malloc) ; NULL et *st : MS_OFFLINE, MS_ERR */
-static char *get(const char *url, unsigned g, int *st)
+static char *get1(const char *url, unsigned g, int *st)
 {
     static int64_t last;
+    int why = 0;
     *st = MS_ERR;
-    for (int t = 0; t < g_tries; t++) {
+    for (int t = 0; t < TRIES; t++) {
         if (wifi_down()) { *st = MS_OFFLINE; break; }
-        int64_t wait = (last ? last + GAP_MS - now_ms() : 0) + (t && GAP_MS ? 150 * t : 0);
+        int64_t gap = t && GAP_MS ? 1000 << (t < 3 ? t : 3) : GAP_MS, wait = last ? last + gap - now_ms() : 0;
+        if (why) rt_set(why, now_ms() + wait);
         if (pause_ms(wait, g)) break;
         last = now_ms();
         size_t len = 0;
@@ -318,8 +321,15 @@ static char *get(const char *url, unsigned g, int *st)
         free(doc);
         if (code == 400 || code == 404) break;
         L("musicbrainz : essai %d manque (%d)", t + 1, code);
+        why = code == 503 || code == 429 ? MW_BUSY : MW_MUTE;
     }
     return NULL;
+}
+static char *get(const char *url, unsigned g, int *st)
+{
+    char *d = get1(url, g, st);
+    rt_set(0, 0);
+    return d;
 }
 
 /* ------------------------------------------------------------------ construction des pages */
@@ -871,7 +881,6 @@ static void *worker(void *arg)
         cancel.stop = 0;
         pthread_mutex_unlock(&mx);
         mbpage_t p;
-        g_tries = fg ? TRIES : 7;
         int r = build(&p, &j, g);
         pthread_mutex_lock(&mx);
         if (!fg) {                                       /* recuperation a la suite ; interrompue par l'interface : ce nom repasse */
@@ -985,6 +994,16 @@ static int in_progress(const mbpage_t *p)
             (done_ready && done.kind == p->kind && !strcmp(done.key, p->key));
     pthread_mutex_unlock(&mx);
     return r;
+}
+int mb_retrying(const mbpage_t *p, int *secs)
+{
+    pthread_mutex_lock(&mx);
+    int mine = p ? job_active && !job_pending && job.kind == p->kind && !strcmp(job.key, p->key) : sc.on && !job_active && !job_pending;
+    int64_t ms = rt.at - now_ms();
+    int why = mine ? rt.why : 0;
+    pthread_mutex_unlock(&mx);
+    *secs = ms > 0 ? (int)((ms + 999) / 1000) : 0;
+    return why;
 }
 static int stored_page(mbpage_t *p)                      /* remplit une page vide depuis le disque */
 {

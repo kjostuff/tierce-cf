@@ -208,6 +208,15 @@ static void mb_scan_all(int force)                               /* recupere les
     if (n) { mb_scan_start(v, n); ui_toast(trc(n, "%d fiche à récupérer", "%d fiches à récupérer")); }
     else free(v);
 }
+/* « essai dans 4 s », apres un refus du service ; 0 : rien a dire */
+static int mb_again(const mbpage_t *p, char *o, size_t n)
+{
+    int s, why = mb_retrying(p, &s);
+    if (!why) o[0] = 0;
+    else if (s) snprintf(o, n, tr("essai dans %d s"), s);
+    else snprintf(o, n, "%s", tr("nouvel essai…"));
+    return why;
+}
 static void mb_scan_ask(void)                                    /* ligne des Reglages */
 {
     int d, t;
@@ -230,7 +239,12 @@ static void mb_scan_ask(void)                                    /* ligne des Re
 static void mb_scan_text(char *o, size_t n)
 {
     int d, t;
-    if (mb_scan_state(&d, &t)) { snprintf(o, n, tr("En cours : %d sur %d"), d, t); return; }
+    if (mb_scan_state(&d, &t)) {
+        char a[64];
+        snprintf(o, n, tr("En cours : %d sur %d"), d, t);
+        if (mb_again(NULL, a, sizeof a)) { size_t l = strlen(o); snprintf(o + l, n - l, " · %s", a); }
+        return;
+    }
     tags_load();
     snprintf(o, n, tr("%d sur %d"), tg.have, tg.want);
 }
@@ -839,6 +853,9 @@ static void mb_sub(char *o, size_t n)
     mbpage_t *p = mb_cur();
     o[0] = 0;
     if (m->arg == MB_SUGG) return;
+    char a[64];
+    int why = p && page_named(m) ? mb_again(p, a, sizeof a) : 0;
+    if (why) { snprintf(o, n, "%s · %s", why == MW_BUSY ? tr("MusicBrainz débordé") : tr("MusicBrainz ne répond pas"), a); return; }
     if (m->arg == MB_TAGS) { if (av.n) snprintf(o, n, "%s", trc(av.n, "%d tag", "%d tags")); }
     else if (m->arg == MB_TAG) { int k = av.n - (av.n && av.e[av.n - 1].kind == V_WAIT); if (k) snprintf(o, n, "%s", trc(k, "%d artiste", "%d artistes")); }
     else if (av.nalb + av.nnv) snprintf(o, n, "%s · %s", trc(av.nalb + av.nnv, "%d album", "%d albums"), trc(av.ntr + av.nvtr, "%d titre", "%d titres"));
@@ -861,6 +878,14 @@ static void mb_message(const char **t, int *wait)
     if (lv_screen_active() == scr_lib && (!p || p->state == MS_LOADING)) p = mb_page(m->arg, mb_key(m), m->oid, (int)m->jid);
     int s = p ? p->state : MS_LOADING;
     *wait = s == MS_LOADING && !av.n;
+    static char msg[160];
+    char a[64];
+    int why = *wait && p && !page_named(m) ? mb_again(p, a, sizeof a) : 0;      /* page nommee : dit sous son nom */
+    if (why) {
+        snprintf(msg, sizeof msg, "%s\n%s", why == MW_BUSY ? tr("MusicBrainz débordé") : tr("MusicBrainz ne répond pas"), a);
+        *t = msg; *wait = 0;
+        return;
+    }
     *t = av.n ? "" : s == MS_OFFLINE ? tr("Hors ligne\nToucher pour réessayer")
        : s == MS_ERR ? tr("MusicBrainz est débordé\nToucher pour réessayer")
        : s == MS_OK && !p->isartist ? (m->arg == MB_ALBUM ? tr("Rien à afficher") : tr("Artiste absent de MusicBrainz")) : "";
@@ -1212,6 +1237,32 @@ static void date_fmt(const char *s, char *d, size_t n)
     if (dd && (i18n_lang() == LANG_FR || i18n_lang() == LANG_ES || i18n_lang() == LANG_IT)) snprintf(d, n, "%02d/%02d/%04d", dd, mo, yy);
     else snprintf(d, n, "%s", s);
 }
+static lv_obj_t *hd_again;                                       /* a droite du bouton « rafraichir » d'un album : cause et attente */
+static void hd_again_show(const mbpage_t *p)
+{
+    char a[64] = "", b[128] = "";
+    if (!hd_again) return;
+    int why = p ? mb_again(p, a, sizeof a) : 0;
+    if (why) snprintf(b, sizeof b, "%s\n%s", why == MW_BUSY ? tr("Débordé") : tr("Pas de réponse"), a);
+    set_txt(hd_again, b);
+}
+/* compte a rebours de la page affichee ; appele a chaque passage */
+static void mb_again_tick(void)
+{
+    const model_t *m = &stk[depth];
+    if (lv_screen_active() != scr_lib) return;
+    if (m->kind == M_TRACKS_ALBUM && lib && hd_again) {
+        char key[MB_KEY];
+        xa_key(m->arg, key, sizeof key);
+        hd_again_show(mb_peek(MB_OF, key));
+    } else if (mb_view(m->kind) && alb_view(m)) hd_again_show(mb_cur());
+    else if (mb_view(m->kind) && page_named(m)) {
+        char s[160];
+        mb_sub(s, sizeof s);
+        set_txt(l_sub, s);
+        vis(l_sub, s[0] != 0);
+    }
+}
 static int alb_head(const model_t *m)
 {
     const int x = 12 + MID_PX + 14, w = SW - 12 - x;
@@ -1282,7 +1333,12 @@ static int alb_head(const model_t *m)
         ico(c, LV_SYMBOL_DOWNLOAD, S14, T_TX, 0, 0, 40, 40);
         bx += 48;
     }
-    if (fresh) { int busy = p && (p->busy || p->state == MS_LOADING); hd_round(bx, by, BI_REFRESH, busy ? 0 : HD_REFRESH, busy); }
+    if (fresh) { int busy = p && (p->busy || p->state == MS_LOADING); hd_round(bx, by, BI_REFRESH, busy ? 0 : HD_REFRESH, busy);
+        int lh = lv_font_get_line_height(f13);
+        hd_again = lbl(mb_hd, f13, T_TX2, bx + 48, by + 20 - lh, SW - 12 - bx - 48, LEFT);
+        lv_obj_set_height(hd_again, 2 * lh);
+        hd_again_show(p);
+    }
     return MID_PX + 8;
 }
 /* refait l'en-tete de la page affichee ; appele par model_show, avant la liste */
@@ -1292,7 +1348,7 @@ static void mb_header(void)
     const model_t *m = &stk[depth];
     int alb = alb_view(m);
     if (mb_hd) lv_obj_delete(mb_hd);
-    mb_hd = mb_mid_box = mb_mid_im = NULL;
+    mb_hd = mb_mid_box = mb_mid_im = hd_again = NULL;
     vl.y0 = vl.tcut = 0;
     vl.center_solo = alb || mb_view(m->kind);
     if (alb || mb_view(m->kind)) vl.tcut = -28;

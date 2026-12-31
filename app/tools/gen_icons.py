@@ -387,6 +387,23 @@ for i, (name, fn) in enumerate(BICONS):
     out.append("  { /* %s */ " % name + ",".join(str(v) for v in b) + " },")
 out.append("};")
 bsheet.save("snaps/icones_liens.png")
+# grand casque de l'annonce de connexion : arceau, branches, coques et coussinets
+HN = 96
+def big_head():
+    k = 8
+    im = Image.new("L", (HN * k, HN * k), 0); d = ImageDraw.Draw(im)
+    q = lambda *v: [int(round(x * k)) for x in v]
+    d.arc(q(13, 9, 83, 87), 180, 360, fill=255, width=7 * k)                         # arceau
+    d.arc(q(23.5, 19.5, 72.5, 76.5), 205, 335, fill=150, width=int(3.5 * k))         # bandeau, en retrait
+    for m in (0, 1):
+        x = lambda a, b: (96 - b, 96 - a) if m else (a, b)
+        a, b = x(13, 20); d.rectangle(q(a, 47, b, 58), fill=255)                     # branche
+        a, b = x(7, 23); d.rounded_rectangle(q(a, 51, b, 85), radius=7 * k, fill=255)   # coque
+        a, b = x(25.5, 33); d.rounded_rectangle(q(a, 49, b, 87), radius=int(3.7 * k), fill=170)    # coussinet
+    return im.resize((HN, HN), Image.LANCZOS)
+hp = big_head()
+out += [f"#define HP_PX {HN}", "static const uint8_t HP_DATA[HP_PX * HP_PX] = {" + ",".join(str(v) for v in hp.tobytes()) + "};"]
+hp.resize((288, 288)).save("snaps/icone_casque.png")
 out.append("#endif")
 open("icons.h", "w").write("\n".join(out) + "\n")
 sheet.save("snaps/icones_biblio.png")

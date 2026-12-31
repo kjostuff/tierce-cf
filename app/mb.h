@@ -8,6 +8,7 @@
 
 enum { MB_FIND = 1, MB_LIST, MB_ARTIST, MB_ALBUM, MB_OF, MB_TAG };      /* cle : nom ; nom (choix impose) ; identifiant d'artiste ; de groupe de parutions ; « artiste<TAB>album » ; tag */
 enum { MS_LOADING = 1, MS_OK, MS_OFFLINE, MS_ERR, MS_NONE };    /* MS_NONE : jamais demandee */
+enum { MW_BUSY = 1, MW_MUTE };                                  /* service deborde ; pas de reponse */
 enum { MR_ARTIST, MR_ALBUM, MR_TRACK, MR_NAME };
 /* icones de icons.h (BICON), dans l'ordre de tools/gen_icons.py */
 enum { BI_SITE, BI_BANDCAMP, BI_SOUNDCLOUD, BI_YOUTUBE, BI_INSTAGRAM, BI_SPOTIFY, BI_FACEBOOK, BI_WIKIPEDIA, BI_DISCOGS, BI_LASTFM, BI_TIKTOK, BI_X, BI_CARD, BI_OTHERS, BI_NAVI, BI_WAVE, BI_REFRESH, BI_N };
@@ -34,6 +35,7 @@ mbpage_t *mb_peek(int kind, const char *key);
 void mb_retry(int kind, const char *key, const char *album);         /* redemande tout, l'ancien contenu disparait */
 void mb_refresh(int kind, const char *key, const char *album);       /* redemande ; l'ancien contenu reste jusqu'a la reponse */
 int  mb_refresh_failed(void);                                        /* MS_OFFLINE ou MS_ERR, une fois ; 0 sinon */
+int  mb_retrying(const mbpage_t *p, int *secs);                      /* apres un refus : MW_BUSY ou MW_MUTE, et secondes avant le nouvel essai (0 : en route) ; 0 sinon. p NULL : recuperation a la suite */
 int  mb_poll(void);                                                  /* 1 : une page a change */
 void mb_choose(const char *name, const char *mbid);                  /* « cet artiste est celui-la » : retenu */
 

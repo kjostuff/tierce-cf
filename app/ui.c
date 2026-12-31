@@ -147,6 +147,10 @@ static lv_obj_t *set_ver, *set_bat, *set_bat2, *set_cap, *set_sleep, *set_scan, 
 /* usb / toast / volume */
 static lv_obj_t *usb_prompt, *toast_lbl, *vol_ov;
 static lv_timer_t *toast_tmr, *vol_tmr;
+static void hp_wired(int port);
+static void hp_jack_tick(const astatus_t *s);
+enum { HC_BT, HC_WIRE, HC_GONE };
+static void hp_show(int kind, const char *name, const char *sub);
 
 /* pochettes : source 248x248 RGB565 + reductions (tete 108, mini 40) */
 static char cover_for[400];
@@ -934,6 +938,7 @@ static int mb_own(int i, int *art);
 static void mb_mid_show(void);
 static void mb_scan_ask(void);
 static void mb_scan_text(char *o, size_t n);
+static int page_named(const model_t *m);
 static void mb_fill_act(int id);
 static void mb_header(void);
 /* reste d'un album de la bibliotheque (ui_mb.inc) : lignes ajoutees sous les titres de la carte */
@@ -2922,7 +2927,7 @@ static void top_refresh(void)
     int alb = alb_view(m) || sg_view(m);             /* album, Suggestions : tout est dans l'en-tete qui defile, le nom est dans le fil d'Ariane */
     int top = alb ? LIB_TOP_ALB : depth ? LIB_TOP1 : LIB_TOP0, by = depth ? 112 : 88;                /* ligne des boutons de droite */
     if (depth) {
-        char b[400] = "", sub[96];
+        char b[400] = "", sub[160];
         int from = mb_depth && depth >= mb_depth ? mb_depth : 0;      /* fiche ouverte d'un autre ecran : la suite seulement */
         for (int at = from; at <= depth; at++) {          /* trop long : les premiers niveaux cedent la place, le nom de la page reste */
             const char *o = !from ? "" : mb_ret == scr_home || mb_ret == scr_np ? tr("Lecture") : mb_ret == scr_search ? tr("Recherche") : tr("Radios");
@@ -3926,7 +3931,8 @@ static void tick_cb(lv_timer_t *t)
     if (lv_screen_active() == scr_dac) dac_refresh();
     int om = audio_out_msg();
     if (om) {
-        ui_toast(om == 1 ? tr("Câble retiré : retour au casque") : om == 2 ? tr("Casque branché : retour au casque")
+        if (om == 2) hp_wired(audio_out_port());
+        else ui_toast(om == 1 ? tr("Câble retiré : retour au casque")
                  : om == 3 ? tr("Sortie ligne quittée : retour au casque") : tr("DSD128 et plus : prises casque seulement"));
         if (lv_screen_active() == scr_out) out_refresh();
         if (lv_screen_active() == scr_set) settings_refresh();
@@ -3941,6 +3947,7 @@ static void tick_cb(lv_timer_t *t)
         else if (a == scr_rlist) vl_update(&vr, 1);
         else if (a == scr_home && cur.radio) vl_update(&vq, 1);
     }
+    hp_jack_tick(&s);
     if (lv_screen_active() != scr_rlist) loader_show(rl_load, 0);
     jm_tick();
     if (lv_screen_active() == scr_search) sr_tick();
@@ -5227,9 +5234,9 @@ void ui_bt_event(void)
             paused = as.state != AS_IDLE;               /* le moteur a pu s'en apercevoir avant nous */
         }
         audio_set_bt(bt_routed);
-        char t[96];
-        if (s->cur_mac[0]) { snprintf(t, sizeof t, tr("Sortie : %.60s"), s->cur_name); ui_toast(t); }
-        else if (had) ui_toast(paused ? tr("Bluetooth déconnecté : pause") : tr("Bluetooth déconnecté : sortie casque filaire"));
+        static char bt_was[sizeof s->cur_name];         /* le nom, pour l'annonce du depart */
+        if (s->cur_mac[0]) { snprintf(bt_was, sizeof bt_was, "%s", s->cur_name); hp_show(HC_BT, bt_was, tr("Casque connecté")); }
+        else if (had) hp_show(HC_GONE, bt_was[0] ? bt_was : "Bluetooth", paused ? tr("Déconnecté · pause") : tr("Déconnecté"));
     }
     if (s->seq != bt_seen_seq) {
         bt_seen_seq = s->seq;
@@ -6028,6 +6035,72 @@ void ui_battery(const bat_t *b)
     set_txt(sb_ico, bat_sym(b)); theme_text(sb_ico, role);
     if (lv_screen_active() == scr_set) settings_refresh();
 }
+/* ---- casque connecte, branche ou parti : grande icone au centre, nom et etat dessous */
+static lv_obj_t *hp_ov, *hp_disc, *hp_im, *hp_badge, *hp_name, *hp_sub;
+static lv_timer_t *hp_tmr;
+static void hp_y(void *o, int32_t v) { lv_obj_set_y(o, v); }
+static void hp_hide(void) { lv_anim_delete(hp_ov, hp_y); lv_obj_add_flag(hp_ov, LV_OBJ_FLAG_HIDDEN); lv_timer_pause(hp_tmr); }
+static void hp_hide_cb(lv_timer_t *t) { (void)t; hp_hide(); }
+static void hp_tap_cb(lv_event_t *e) { (void)e; hp_hide(); }
+#define HP_W 264
+#define HP_H 232
+static void hp_build(void)
+{
+    static lv_image_dsc_t d;
+    d.header.magic = LV_IMAGE_HEADER_MAGIC;
+    d.header.cf = LV_COLOR_FORMAT_A8;
+    d.header.w = d.header.h = d.header.stride = HP_PX;
+    d.data_size = sizeof HP_DATA;
+    d.data = HP_DATA;
+    hp_ov = fbox(lv_layer_top(), (SW - HP_W) / 2, (SH - HP_H) / 2, HP_W, HP_H, F_SFHI, 24);
+    lv_obj_add_flag(hp_ov, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(hp_ov, hp_tap_cb, LV_EVENT_CLICKED, NULL);
+    hp_disc = fbox(hp_ov, (HP_W - 136) / 2, 18, 136, 136, F_BG, LV_RADIUS_CIRCLE);
+    hp_im = lv_image_create(hp_disc);
+    lv_image_set_src(hp_im, &d);
+    lv_obj_set_pos(hp_im, (136 - HP_PX) / 2, (136 - HP_PX) / 2 - 3);
+    lv_obj_set_style_image_recolor_opa(hp_im, LV_OPA_COVER, 0);
+    hp_badge = fbox(hp_ov, (HP_W + 136) / 2 - 38, 18 + 136 - 38, 36, 36, F_ACC, LV_RADIUS_CIRCLE);
+    ico(hp_badge, LV_SYMBOL_BLUETOOTH, S20, T_ON, 0, 0, 36, 36);
+    hp_name = lbl(hp_ov, f20, T_TX, 12, 164, HP_W - 24, CENTER);
+    hp_sub = lbl(hp_ov, f13, T_TX2, 12, 194, HP_W - 24, CENTER);
+    hp_tmr = lv_timer_create(hp_hide_cb, 2800, NULL);
+    hp_hide();
+}
+static void hp_show(int kind, const char *name, const char *sub)
+{
+    set_txt(hp_name, name);
+    set_txt(hp_sub, sub);
+    vis(hp_badge, kind == HC_BT);
+    lv_obj_set_style_image_recolor(hp_im, lv_color_hex(kind == HC_GONE ? theme_cur()->text2 : theme_cur()->accent), 0);
+    lv_obj_add_flag(toast_lbl, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_clear_flag(hp_ov, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_move_foreground(hp_ov);
+    int y = (SH - HP_H) / 2;
+    lv_anim_t a;
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, hp_ov);
+    lv_anim_set_exec_cb(&a, hp_y);
+    lv_anim_set_values(&a, y + 28, y);
+    lv_anim_set_duration(&a, 220);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_start(&a);
+    lv_timer_reset(hp_tmr);
+    lv_timer_resume(hp_tmr);
+}
+static void hp_wired(int port) { hp_show(HC_WIRE, tr("Casque branché"), port == 3 ? tr("Prise 2,5 mm") : tr("Prise 3,5 mm")); }
+/* prises, en sortie casque seulement ; ecran eteint puis rallume : l'etat est repris sans annonce */
+static void hp_jack_tick(const astatus_t *s)
+{
+    static int was = -1;
+    static uint32_t t0, seen;
+    int late = lv_tick_elaps(seen) > 2500;
+    if (!app_screen_on() || lv_tick_elaps(t0) < 500) return;
+    t0 = seen = lv_tick_get();
+    int in = audio_jacks(), more = in & ~was;
+    if (was >= 0 && !late && more && !s->bt && s->outm == AOUT_PHONES) hp_wired(more & 2 && !(in & 1) ? 3 : 2);
+    was = in;
+}
 static void toast_hide_cb(lv_timer_t *t) { (void)t; lv_obj_add_flag(toast_lbl, LV_OBJ_FLAG_HIDDEN); lv_timer_pause(toast_tmr); }
 const char *ui_version(void)
 {
@@ -6412,6 +6485,7 @@ void ui_init(const lv_font_t *a13, const lv_font_t *a16, const lv_font_t *a20, c
 
     build_vol();
     build_mg();
+    hp_build();
     toast_tmr = lv_timer_create(toast_hide_cb, 2500, NULL);
     lv_timer_pause(toast_tmr);
 

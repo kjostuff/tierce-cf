@@ -221,7 +221,7 @@ Please read these before flashing.
 - Wired remote: volume + and − do not work (disabled in the stock kernel).
 - Bluetooth: aptX HD and aptX Low Latency are not available (the stock Bluetooth stack cannot send them). The codec menu has been verified with two headsets.
 - Wi-Fi: 2.4 GHz only; no WPA3, no hidden networks, no channels 12 or 13.
-- Artist pages and complete albums need Wi-Fi the first time. The first opening of a page often takes 5 to 20 seconds, because MusicBrainz limits requests; it is then kept on the device.
+- Artist pages and complete albums need Wi-Fi the first time. The first opening of a page often takes 5 to 20 seconds, and can take over a minute when MusicBrainz is busy: the screen then counts down to the next try. The page is then kept on the device.
 - Mix and Suggestions are as good as the genres in your files: without genres or artist pages, they fall back to a random draw.
 - WireGuard is **not a system-wide VPN** (the stock kernel cannot do that): only the connection to your Navidrome server goes through the tunnel; radios and everything else go out directly. IPv4, one peer. Tested with one server (wg-easy).
 - Not verified yet: Bluetooth with a car, headset reconnection after deep sleep, DLNA with a real server, native DSD with real-world files (test signals only).

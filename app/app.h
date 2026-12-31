@@ -13,7 +13,7 @@
 #define TH_PX      52                    /* miniature de liste : 52x52 RGB565 (5,4 Ko), reduite a 40 a l'affichage si besoin */
 #define MAX_THUMBS 400
 /* numero de version de hibyui : MAJEUR.MINEUR.CORRECTIF ; mineur = lot de fonctions, correctif = retouches. Voir SYNTHESE.md */
-#define HIBYUI_VERSION "3.12.1"
+#define HIBYUI_VERSION "3.12.2"
 #define COVER_PX   248                   /* pochette en cache : 248x248 RGB565 (123 Ko) */
 
 void L(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -175,6 +175,7 @@ typedef struct {
 enum { AOUT_PHONES, AOUT_LINE, AOUT_COAX };
 void audio_set_out(int m);
 int  audio_line_ready(void);         /* un cable est dans la prise 3,5 mm */
+int  audio_jacks(void);                         /* prises occupees : 1 = 3,5 mm, 2 = 2,5 mm */
 int  audio_out_msg(void);            /* 1 ligne quittee (cable retire), 2 coaxial quitte (casque), 3 ligne quittee (Vol-) ; une fois */
 void audio_set_filter(int f);        /* 0 net, 1 doux, 2 phase minimale */
 int  audio_get_filter(void);

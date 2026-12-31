@@ -230,7 +230,6 @@ Minuterie de sommeil|Sleep timer|Sleeptimer|Temporizador|Timer di spegnimento|Sl
 Minuterie désactivée|Sleep timer off|Sleeptimer aus|Temporizador desactivado|Timer disattivato|Slaaptimer uit|定时已关闭|タイマーを解除
 Aucune lecture|Nothing playing|Keine Wiedergabe|Nada sonando|Nessuna riproduzione|Niets aan het spelen|未在播放|再生していません
 Câble retiré : retour au casque|Cable removed: back to headphones|Kabel gezogen: zurück zum Kopfhörer|Cable retirado: volvemos a auriculares|Cavo rimosso: torna alle cuffie|Kabel los: terug naar koptelefoon|线缆已拔出：切回耳机|ケーブル抜去：ヘッドホンに戻ります
-Casque branché : retour au casque|Headphones in: back to headphones|Kopfhörer drin: zurück zum Kopfhörer|Auriculares conectados: modo auriculares|Cuffie inserite: torna alle cuffie|Koptelefoon erin: terug naar koptelefoon|已插入耳机：切回耳机|ヘッドホン接続：ヘッドホンに戻ります
 Sortie ligne quittée : retour au casque|Line out off: back to headphones|Line-Ausgang aus: Kopfhörer|Salida de línea cerrada: auriculares|Uscita linea chiusa: cuffie|Lijnuitgang uit: koptelefoon|已退出线路输出：切回耳机|ライン出力終了：ヘッドホンに戻ります
 DSD128 et plus : prises casque seulement|DSD128 and up: headphone jacks only|DSD128 und mehr: nur Kopfhörerbuchsen|DSD128 o más: solo salidas de auriculares|DSD128 e oltre: solo prese cuffia|DSD128 en hoger: alleen koptelefoon|DSD128 及以上仅限耳机插孔|DSD128以上はヘッドホン端子のみ
 Codec refusé par le casque : automatique|Codec refused by headset: automatic|Codec abgelehnt: automatisch|Códec rechazado: automático|Codec rifiutato: automatico|Codec geweigerd: automatisch|耳机拒绝该编码：改为自动|コーデック非対応：自動に変更
@@ -361,9 +360,6 @@ Appareil actuel|Current device|Aktuelles Gerät|Aparato actual|Dispositivo attua
 Appareil associé|Paired device|Gekoppeltes Gerät|Aparato vinculado|Dispositivo associato|Gekoppeld apparaat|已配对设备|ペア済み機器
 L'association sera supprimée|The pairing will be removed|Die Kopplung wird entfernt|Se eliminará la vinculación|L'associazione sarà rimossa|De koppeling wordt verwijderd|配对记录将被删除|ペアリングを解除します
 Appareil oublié|Device forgotten|Gerät vergessen|Aparato olvidado|Dispositivo dimenticato|Apparaat vergeten|已忘记设备|機器を削除しました
-Sortie : %.60s|Output: %.60s|Ausgang: %.60s|Salida: %.60s|Uscita: %.60s|Uitgang: %.60s|输出：%.60s|出力：%.60s
-Bluetooth déconnecté : pause|Bluetooth disconnected: paused|Bluetooth getrennt: Pause|Bluetooth desconectado: pausa|Bluetooth disconnesso: pausa|Bluetooth verbroken: pauze|蓝牙已断开：暂停|Bluetooth切断：一時停止
-Bluetooth déconnecté : sortie casque filaire|Bluetooth lost: wired headphones|Bluetooth weg: Kabelkopfhörer|Sin Bluetooth: salida por cable|Bluetooth perso: uscita cablata|Bluetooth weg: koptelefoon met draad|蓝牙已断开：改用有线耳机|Bluetooth切断：有線に切替
 APPAREILS AUDIO|AUDIO DEVICES|AUDIOGERÄTE|APARATOS DE AUDIO|DISPOSITIVI AUDIO|AUDIOAPPARATEN|音频设备|オーディオ機器
 Codec|Codec|Codec|Códec|Codec|Codec|编码|コーデック
 Connectez d'abord le Wi-Fi|Connect to Wi-Fi first|Erst mit WLAN verbinden|Conecta primero el Wi-Fi|Connetti prima il Wi-Fi|Verbind eerst met wifi|请先连接 Wi-Fi|先にWi-Fiに接続してください
@@ -801,3 +797,15 @@ Styles d'après les fiches artistes|Styles from artist info|Stile aus den Künst
 Lecture|Now playing|Wiedergabe|Reproducción|Riproduzione|Afspelen|播放|再生
 Recherche|Search|Suche|Búsqueda|Ricerca|Zoeken|搜索|検索
 D'après tes écoutes|Based on what you play|Nach deinen Hörgewohnheiten|Según lo que escuchas|In base ai tuoi ascolti|Op basis van wat je luistert|根据你的收听|再生履歴から
+MusicBrainz débordé|MusicBrainz is busy|MusicBrainz überlastet|MusicBrainz saturado|MusicBrainz sovraccarico|MusicBrainz overbelast|MusicBrainz 繁忙|MusicBrainz 混雑中
+MusicBrainz ne répond pas|MusicBrainz not responding|MusicBrainz antwortet nicht|MusicBrainz no responde|MusicBrainz non risponde|MusicBrainz reageert niet|MusicBrainz 无响应|MusicBrainz 応答なし
+Débordé|Busy|Überlastet|Saturado|Sovraccarico|Overbelast|繁忙|混雑中
+Pas de réponse|No response|Keine Antwort|Sin respuesta|Nessuna risposta|Geen antwoord|无响应|応答なし
+essai dans %d s|retry in %d s|erneut in %d s|reintento en %d s|riprovo tra %d s|opnieuw over %d s|%d 秒后重试|%d 秒後に再試行
+nouvel essai…|retrying…|neuer Versuch…|reintentando…|nuovo tentativo…|opnieuw…|正在重试…|再試行中…
+Casque branché|Headphones plugged in|Kopfhörer angeschlossen|Auriculares enchufados|Cuffie collegate|Koptelefoon aangesloten|耳机已插入|ヘッドホン接続
+Casque connecté|Headphones connected|Kopfhörer verbunden|Auriculares conectados|Cuffie connesse|Koptelefoon verbonden|耳机已连接|ヘッドホン接続済み
+Déconnecté|Disconnected|Getrennt|Desconectado|Disconnesso|Verbroken|已断开|切断しました
+Déconnecté · pause|Disconnected · paused|Getrennt · Pause|Desconectado · pausa|Disconnesso · pausa|Verbroken · pauze|已断开 · 暂停|切断 · 一時停止
+Prise 3,5 mm|3.5 mm jack|3,5-mm-Buchse|Toma de 3,5 mm|Presa da 3,5 mm|3,5mm-aansluiting|3.5 mm 接口|3.5 mm 端子
+Prise 2,5 mm|2.5 mm jack|2,5-mm-Buchse|Toma de 2,5 mm|Presa da 2,5 mm|2,5mm-aansluiting|2.5 mm 接口|2.5 mm 端子
