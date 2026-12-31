@@ -550,6 +550,45 @@ static void usb_check(void)
     }
     if (!plugged && !cfg) usb_dismissed = 0;
 }
+/* Liaison USB qui n'aboutit pas (mauvais cable) : le pilote dwc2 fige le processeur 0,3 s, trois fois par seconde [V §106].
+ * CONNECTED sans jamais CONFIGURED : une relance, puis donnees coupees, charge gardee, jusqu'au debranchement. */
+#define USB_BAD_S 6.0
+static int usb_cut;
+static char usb_fake[16];                    /* test : etat force (ctl usbfake) */
+static void usb_guard(void)
+{
+    static double t, bad, seen;              /* dernier passage ; debut de la tentative ; dernier CONNECTED */
+    static int tries;
+    double now = mono();
+    if (now - t < 1.0) return;
+    t = now;
+    if (!bat.usb_online && !bat.ac_online) {
+        if (usb_cut) { usb_cut = 0; usb_data(1); L("USB : cable retire, donnees retablies"); }
+        bad = 0; tries = 0;
+        return;
+    }
+    if (usb_cut || usb_st == U_STORAGE || usb_st == U_DAC) return;
+    char st[16];
+    usb_link(st, sizeof st);
+    if (usb_fake[0]) snprintf(st, sizeof st, "%s", usb_fake);
+    if (!strcmp(st, "CONFIGURED")) { bad = 0; tries = 0; return; }
+    if (strcmp(st, "CONNECTED")) { if (bad && now - seen > 5.0) { bad = 0; tries = 0; } return; }      /* simple chargeur : DISCONNECTED */
+    seen = now;
+    if (!bad) { bad = now; return; }
+    if (now - bad < USB_BAD_S) return;
+    usb_data(0);
+    if (!tries++) {
+        L("USB : liaison sans suite depuis %.0f s, relancee", now - bad);
+        usleep(200000);
+        usb_data(1);
+        bad = seen = mono();
+        return;
+    }
+    usb_cut = 1;
+    L("USB : liaison sans suite, donnees coupees (charge seule)");
+    if (usb_st == U_PROMPT) { usb_st = U_IDLE; ui_usb_prompt(0); }
+    ui_toast(tr("Liaison USB en échec : charge seule"));
+}
 static void sd_event(unsigned ev)
 {
     if (usb_st == U_STORAGE) return;
@@ -784,6 +823,7 @@ static void ctl_exec(char *line)
     else if (!strcmp(line, "settings")) ui_settings_open();
     else if (!strcmp(line, "rescan")) app_rescan();
     else if (!strcmp(line, "usb")) { bat_refresh(); usb_check(); }
+    else if (!strcmp(line, "usbfake")) snprintf(usb_fake, sizeof usb_fake, "%s", arg ? arg : "");       /* test : usbfake CONNECTED */
     else if (!strcmp(line, "usbdac")) { if (usb_st == U_IDLE) usb_st = U_PROMPT; app_usb_choice(2); }
     else if (!strcmp(line, "dacquit")) app_dac_quit();
     else if (!strcmp(line, "usbstorage")) { if (usb_st == U_IDLE) usb_st = U_PROMPT; app_usb_choice(1); }
@@ -1249,6 +1289,7 @@ int main(int argc, char **argv)
                 usb_check();
             }
         }
+        usb_guard();
         if (now - t_stat >= 10.0) {
             long tk1 = self_ticks(), sb1, st1;
             sys_cpu(&sb1, &st1);
@@ -1272,6 +1313,7 @@ int main(int argc, char **argv)
     persist(1);
     if (usb_st == U_STORAGE) { usb_storage_off(); sd_mount(); }
     if (usb_st == U_DAC) dac_stop();
+    if (usb_cut) usb_data(1);
     audio_shutdown();
     unlink(CTL_FIFO);
     net_wake_restore();

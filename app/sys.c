@@ -153,10 +153,17 @@ int sd_umount(int lazy)
 }
 
 /* ----------------------------------------------------- mode stockage USB */
+/* donnees USB seules : la charge continue sans elles [V §106] */
+int usb_data(int on) { return wr_str(USBG "enable", on ? "1" : "0"); }
+void usb_link(char *o, size_t n) { if (rd_str(USBG "state", o, n)) o[0] = 0; }
 void usb_gadget_init(void)       /* au demarrage a froid rien n'est configure (HiBy le faisait) : l'hote ne verrait rien */
 {
     char f[64];
-    if (rd_str(USBG "functions", f, sizeof f) || (f[0] && f[0] != '\n')) return;     /* absent, ou deja regle */
+    if (rd_str(USBG "functions", f, sizeof f)) return;           /* absent */
+    if (f[0] && f[0] != '\n') {                                  /* deja regle ; donnees restees coupees par une version arretee net */
+        if (!rd_int(USBG "enable", 1)) usb_data(1);
+        return;
+    }
     wr_str(USBG "enable", "0");
     wr_str(USBG "idVendor", "32bb");                            /* memes valeurs que le lecteur d'origine */
     wr_str(USBG "idProduct", "0101");

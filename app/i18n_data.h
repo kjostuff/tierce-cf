@@ -1,6 +1,6 @@
 /* i18n_data.h : GENERE par tools/gen_i18n.py depuis i18n/strings.txt : ne pas editer. */
 typedef struct { const char *k, *v[7]; } i18n_row_t;      /* v : en, de, es, it, nl, zh, ja */
-#define I18N_N 808
+#define I18N_N 809
 static const i18n_row_t I18N[I18N_N] = {
   {"  ›  Genres", {"  ›  Genres", "  ›  Genres", "  ›  Géneros", "  ›  Generi", "  ›  Genres", "  ›  流派", "  ›  ジャンル"}},
   {"  ›  Pays", {"  ›  Countries", "  ›  Länder", "  ›  Países", "  ›  Paesi", "  ›  Landen", "  ›  国家", "  ›  国"}},
@@ -462,6 +462,7 @@ static const i18n_row_t I18N[I18N_N] = {
   {"Les titres marqués d'un cœur", {"Songs marked with a heart", "Titel mit Herz", "Canciones marcadas con corazón", "I brani con il cuore", "Nummers met een hartje", "标记爱心的歌曲", "ハートを付けた曲"}},
   {"Les « best of » des auditeurs", {"Listeners' \"best of\" lists", "Die »Best of« der Hörer", "Los «best of» de los oyentes", "I «best of» degli ascoltatori", "De \"best of\" van luisteraars", "听众精选集", "リスナーのベスト"}},
   {"Lettres et chiffres seulement", {"Letters and digits only", "Nur Buchstaben und Ziffern", "Solo letras y números", "Solo lettere e numeri", "Alleen letters en cijfers", "仅限字母和数字", "英数字のみ"}},
+  {"Liaison USB en échec : charge seule", {"USB link failed: charging only", "USB-Verbindung gescheitert: nur Laden", "Fallo de conexión USB: solo carga", "Connessione USB fallita: solo ricarica", "USB-verbinding mislukt: alleen laden", "USB 连接失败：仅充电", "USB接続に失敗：充電のみ"}},
   {"Lie de vin", {"Wine lees", "Weinrot", "Burdeos", "Vinaccia", "Wijnrood", "酒红", "ワインレッド"}},
   {"Lien trop long", {"Link too long", "Link zu lang", "Enlace demasiado largo", "Link troppo lungo", "Link te lang", "链接过长", "リンクが長すぎます"}},
   {"Ligne", {"Line", "Line", "Línea", "Linea", "Lijn", "线路", "ライン"}},

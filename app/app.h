@@ -13,7 +13,7 @@
 #define TH_PX      52                    /* miniature de liste : 52x52 RGB565 (5,4 Ko), reduite a 40 a l'affichage si besoin */
 #define MAX_THUMBS 400
 /* numero de version de hibyui : MAJEUR.MINEUR.CORRECTIF ; mineur = lot de fonctions, correctif = retouches. Voir SYNTHESE.md */
-#define HIBYUI_VERSION "3.12.2"
+#define HIBYUI_VERSION "3.12.3"
 #define COVER_PX   248                   /* pochette en cache : 248x248 RGB565 (123 Ko) */
 
 void L(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -249,6 +249,8 @@ int      usb_storage_on(void);           /* expose /dev/mmcblk0 a l'hote (la SD 
 int      usb_storage_off(void);
 int      usb_dac_on(void);               /* fonctions USB = uac_sa (mode DAC) */
 int      usb_dac_off(void);              /* fonctions USB = mass_storage */
+int      usb_data(int on);              /* donnees USB (la charge n'en depend pas) */
+void     usb_link(char *o, size_t n);   /* android_usb/state, relu a l'instant */
 void     usb_gadget_init(void);          /* configure le port en stockage si personne ne l'a fait */
 int      sys_suspend(double *dur);       /* echo mem > /sys/power/state ; dur = secondes passees en veille */
 
